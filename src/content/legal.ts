@@ -11,7 +11,7 @@
  */
 
 /** Data da última atualização dos textos (AAAA-MM-DD). */
-export const LEGAL_LAST_UPDATED = "2026-11-19";
+export const LEGAL_LAST_UPDATED = "2026-11-29";
 
 const DEFAULT_OWNER_NAME = "Ricardo Santos";
 const DEFAULT_CONTACT_EMAIL = "eneventech@gmail.com";
@@ -238,7 +238,10 @@ export function buildPrivacyDocument({ ownerName, contactEmail }: LegalContext):
         heading: "8. Cookies",
         blocks: [
           p(
-            "Usamos apenas cookies essenciais: o de sessão (para manter você conectado) e cookies temporários de segurança do login com Google. Não usamos cookies de publicidade.",
+            "No painel e nas páginas de agendamento usamos apenas cookies essenciais: o de sessão (para manter você conectado) e cookies temporários de segurança do login com Google.",
+          ),
+          p(
+            "Na página de divulgação (agendamento.eneven.com.br) usamos também o Pixel da Meta, que registra a visita e o clique para criar conta e usa cookies para medir o resultado dos nossos anúncios. A Meta pode tratar esses dados fora do Brasil e relacioná-los à sua conta nos serviços dela. Você pode recusar no aviso da própria página ou em \"Preferências de cookies\", no rodapé.",
           ),
         ],
       },
