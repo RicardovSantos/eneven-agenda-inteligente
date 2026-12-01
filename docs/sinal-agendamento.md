@@ -1,45 +1,78 @@
 # Sinal no agendamento
 
-> Situação: **PR 1 pronta** (conta do Mercado Pago do dono + tela de configuração). O agendamento ainda não
-> muda: isso é a PR 2. **Não ligue `DEPOSIT_ENABLED` em produção antes da PR 2**, senão o dono consegue
-> "ligar o sinal" na tela sem que ele seja cobrado.
+> Situação: **PR 1 e PR 2 prontas** na branch (conta do Mercado Pago do dono, configuração e o cliente pagando
+> Pix ou cartão na página pública). Tudo desligado até as variáveis abaixo. Falta: teste real com dinheiro e
+> a regra de devolução (decisão do Ricardo).
 
-## O que a PR 1 entregou
+## O que a PR 1 entregou (conta e configuração)
 
 - **Configurações > Atendimento > Sinal do agendamento** (`/painel/configuracoes/sinal`), só para o proprietário
   e bloqueada no modo suporte. Com o recurso desligado aparece "Em breve".
 - **Conectar Mercado Pago** (`/api/sinal/mercado-pago/conectar` → `/retorno`): OAuth com `state` e PKCE S256 em
-  cookies de 10 min; confere que o perfil (`/users/me`) é da mesma conta que autorizou. Mostra a conta conectada
-  e avisa se é conta de teste. "Trocar de conta", "Reconectar" e "Desconectar".
+  cookies de 10 min; confere que o perfil (`/users/me`) é da mesma conta que autorizou. "Trocar de conta",
+  "Reconectar" e "Desconectar".
 - **Tokens cifrados** (AES-256-GCM, chave derivada do `SESSION_SECRET` com rótulo próprio), tabela
-  `deposit_accounts` fora do alcance do papel restrito. `getValidAccessToken` renova 5 min antes de vencer;
-  falha passageira não derruba a conta, só credencial recusada vira "precisa reconectar".
-- **Regra do sinal** (`deposit_settings`, com RLS): desligado por padrão; valor fixo (R$ 1,00 a R$ 10.000,00)
-  ou percentual (1% a 100%), à escolha do dono; ligar exige conta ativa. Trocar para **outra** conta do
-  Mercado Pago ou desconectar **desliga** o sinal.
-- `depositCentsFor`: percentual arredonda para o centavo de cima, nunca passa do total do agendamento e abaixo
-  de R$ 1,00 não cobra (devolve 0). É o cálculo que a PR 2 vai usar.
-- Migração `0039_sinal_conta_mercado_pago`. Testes em `tests/deposit/deposit-account.test.ts`.
+  `deposit_accounts` fora do alcance do papel restrito. Renovação 5 min antes de vencer; falha passageira não
+  derruba a conta, só credencial recusada vira "precisa reconectar".
+- **Regra do sinal** (`deposit_settings`, com RLS): desligado por padrão; fixo (R$ 1,00 a R$ 10.000,00) ou
+  percentual (1% a 100%); ligar exige conta ativa; trocar para outra conta ou desconectar desliga o sinal.
+- `depositCentsFor`: percentual arredonda para cima, nunca passa do total, abaixo de R$ 1,00 não cobra.
+
+## O que a PR 2 entregou (o cliente paga)
+
+- **Status novo `awaiting_deposit`** ("Aguardando sinal") e tabela `booking_deposits` (com RLS), migração
+  `0040_sinal_pagamento`. O agendamento pela página pública, com o sinal ligado e a conta ativa, nasce
+  aguardando o sinal **na mesma transação** que o sinal pendente; ocupa o horário (a trava de conflito só ignora
+  `canceled`) e **não avisa ninguém**. Painel nunca pede sinal. Conta do Mercado Pago caída = agenda segue sem
+  sinal (não trava o estabelecimento).
+- **Cobrança na conta do dono**: Pix (`/v1/payments`, validade de 31 min, chave de idempotência pelo id do
+  sinal) e cartão pelo Checkout Pro (só crédito/débito à vista, sem boleto). Uma forma falhando não impede a
+  outra; as duas falhando, a página oferece "Gerar pagamento". Sem e-mail do cliente, o Pix vai com
+  `sinal+<id>@eneven.com.br` (o Mercado Pago exige e-mail do pagador).
+- **Página de pagamento** (`/agendamento/{token}` enquanto aguarda): contagem regressiva, Pix copia e cola + QR,
+  botão do cartão, resumo com valor, sinal e o que fica para pagar no local, e "Desistir deste horário". Confere
+  a cada 4 s e recarrega sozinha quando confirma ou expira.
+- **Confirmação só com o pagamento conferido na API**: aprovado, BRL, valor exato, referência do sinal e a conta
+  que recebe. Vira **Agendado** e só então saem o push e o WhatsApp de "agendamento criado" (se o dono ligou
+  esse aviso) e o evento no Google Agenda. Idempotente.
+- **Três caminhos de conferência**: aviso do Mercado Pago (`/api/webhooks/mercado-pago-sinal`, assinatura
+  `x-signature` conferida antes de tudo, 503 para reenviar quando não dá para consultar); a própria página (no
+  máximo 1 consulta a cada 10 s); e a rotina de expiração a cada minuto.
+- **Expiração**: prazo vencido, confere antes; não pago, libera o horário (cancelado sem aviso ao cliente) e
+  cancela o Pix no Mercado Pago. Sem conseguir conferir, adia até 1 h depois do prazo.
+- **Pagamento atrasado**: horário ainda livre e no futuro, reativa; ocupado, ou agendamento cancelado por alguém,
+  registra `paid_after_cancel` (o dono devolve pelo Mercado Pago).
+- **Desistência** (cliente) ou cancelamento pela equipe de um agendamento aguardando: sem prazo de cancelamento,
+  sem aviso de cancelamento, e o Pix é cancelado no Mercado Pago.
+- Painel: selo "Aguardando sinal" (amarelo, borda tracejada), só a ação de cancelar e a explicação do prazo.
+- Política de privacidade cita o Mercado Pago da conta do estabelecimento.
+- Testes em `tests/deposit/` (conta, regra, cobrança, confirmação, expiração, pagamento atrasado, página).
 
 ## Como ligar (Ricardo)
 
 1. No Mercado Pago (conta da Eneven), em **Suas integrações**, criar (ou reaproveitar o do Delivery) um
    aplicativo e cadastrar a URL de retorno `https://agenda.eneven.com.br/api/sinal/mercado-pago/retorno`.
 2. **Ativar PKCE** nos detalhes do aplicativo (a Agenda sempre manda o desafio S256).
-3. No servidor (Easypanel), só **depois da PR 2**:
+3. Em **Webhooks** do aplicativo, copiar a **assinatura secreta** (as cobranças já mandam o endereço de aviso
+   `https://agenda.eneven.com.br/api/webhooks/mercado-pago-sinal` em cada pagamento).
+4. No servidor (Easypanel):
    ```
    MERCADO_PAGO_OAUTH_CLIENT_ID=...
    MERCADO_PAGO_OAUTH_CLIENT_SECRET=...
+   MERCADO_PAGO_DEPOSIT_WEBHOOK_SECRET=...
    DEPOSIT_ENABLED=true
    ```
-   Segredos só nas variáveis do servidor, nunca no chat ou no repositório.
+   Sem as quatro, nada aparece. Segredos só nas variáveis do servidor, nunca no chat ou no repositório.
+5. **Teste real antes de anunciar**: conectar uma conta, ligar o sinal com R$ 1,00, agendar pelo link e pagar
+   com Pix e com cartão; desistir de um; deixar um vencer. Confirmar no teste real: a assinatura do aviso com
+   pagamentos de contas conectadas, o e-mail do pagador no Pix e o cancelamento do Pix.
 
-## Ainda falta (PRs seguintes)
+## Ainda falta
 
-- Ao desconectar com sinais pendentes (PR 2): decidir o que fazer com os agendamentos "Aguardando sinal".
-- A exclusão de conta já apaga as linhas (cascata pelo estabelecimento); não há rota do Mercado Pago para a
-  plataforma retirar a autorização, então o dono retira pelo app do Mercado Pago se quiser.
-- Política de privacidade: citar o Mercado Pago quando o cliente passar a pagar (PR 2).
+- **Regra de devolução** (decisão do Ricardo; veja abaixo). Hoje o dono devolve pelo painel do Mercado Pago.
+- Aviso ao dono quando um sinal é pago em agendamento cancelado (hoje só fica registrado e no log).
+- Desconectar a conta com sinais pendentes: os pendentes expiram normalmente; a conferência falha e o horário
+  é liberado após o prazo.
 
 O dono do estabelecimento pode exigir que o cliente pague um **sinal** (Pix ou cartão) para que o agendamento
 feito pela página pública seja confirmado. O dinheiro cai **direto na conta Mercado Pago do dono**; a Eneven não

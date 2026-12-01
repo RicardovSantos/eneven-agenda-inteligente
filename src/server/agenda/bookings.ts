@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { and, asc, eq, gt, inArray } from "drizzle-orm";
 import {
+  bookingDeposits,
   bookingServices,
   bookingManageTokens,
   bookings,
@@ -26,7 +27,7 @@ export type { BookingErrorCode } from "./errors";
 const MIN_MS = 60_000;
 
 export type BookingActor = "staff" | "customer";
-export type BookingStatus = "scheduled" | "confirmed" | "completed" | "no_show" | "canceled";
+export type BookingStatus = "scheduled" | "confirmed" | "completed" | "no_show" | "canceled" | "awaiting_deposit";
 
 export type CreateBookingInput = {
   serviceIds: string[];
@@ -40,7 +41,14 @@ export type CreateBookingInput = {
   allowOutsideHours?: boolean;
   /** Só painel: não sobrescreve nome/e-mail de cliente existente (só preenche o que está vazio). */
   preserveCustomerData?: boolean;
+  /**
+   * Só página pública, com o sinal ligado: o agendamento nasce `awaiting_deposit` (ocupa o horário, sem
+   * notificar) com o sinal pendente. `amountFor` recebe o total calculado aqui; 0 = sem sinal (fluxo normal).
+   */
+  deposit?: { amountFor: (totalCents: number) => number; providerUserId: string; expiresAt: Date };
 };
+
+export type CreateBookingResult = { bookingId: string; manageToken: string; depositId: string | null };
 
 /** Regras do painel: a equipe ignora antecedência mínima e prazo máximo (expediente, conflitos e bloqueios valem). */
 export const PANEL_RULES = { minNoticeMin: 0, maxDaysAhead: 3650 } as const;
@@ -51,6 +59,8 @@ const TRANSITIONS: Record<BookingStatus, BookingStatus[]> = {
   completed: ["scheduled"],
   no_show: ["scheduled"],
   canceled: [],
+  // Esperando o sinal: só o pagamento conferido (server/deposit) passa para "scheduled"; a equipe só cancela.
+  awaiting_deposit: ["canceled"],
 };
 
 function overlaps(aS: number, aE: number, bS: number, bE: number): boolean {
@@ -111,7 +121,7 @@ export async function createBooking(
   tenantId: string,
   input: CreateBookingInput,
   now: Date = new Date(),
-): Promise<{ bookingId: string; manageToken: string }> {
+): Promise<CreateBookingResult> {
   const serviceIds = [...new Set(input.serviceIds)];
   if (serviceIds.length === 0) throw new BookingError("invalid_selection");
 
@@ -168,6 +178,8 @@ export async function createBooking(
         input.source === "panel" && !input.preserveCustomerData ? "panel" : "public",
       );
       const { token, hash } = newManageToken();
+      const totalCents = ordered.reduce((s, r) => s + r.priceCents, 0);
+      const depositCents = input.source === "public" && input.deposit ? input.deposit.amountFor(totalCents) : 0;
 
       const [booking] = await tx
         .insert(bookings)
@@ -179,7 +191,8 @@ export async function createBooking(
           endsAt,
           blockedUntil,
           source: input.source,
-          totalCents: ordered.reduce((s, r) => s + r.priceCents, 0),
+          totalCents,
+          status: depositCents > 0 ? "awaiting_deposit" : "scheduled",
           manageTokenHash: hash,
           notes: input.notes,
           createdByUserId: input.createdByUserId,
@@ -198,11 +211,25 @@ export async function createBooking(
         })),
       );
 
+      if (depositCents > 0 && input.deposit) {
+        // Sem aviso agora: o "novo agendamento" (push e WhatsApp) sai quando o sinal for pago.
+        const [deposit] = await tx.insert(bookingDeposits).values({
+          tenantId,
+          bookingId: booking.id,
+          amountCents: depositCents,
+          expiresAt: input.deposit.expiresAt,
+          providerUserId: input.deposit.providerUserId,
+          createdAt: now,
+          updatedAt: now,
+        }).returning({ id: bookingDeposits.id });
+        return { bookingId: booking.id, manageToken: token, depositId: deposit.id };
+      }
+
       await enqueueTestPushEvent(tx, tenantId, booking.id, "booking_created", "created", now);
 
-      return { bookingId: booking.id, manageToken: token };
+      return { bookingId: booking.id, manageToken: token, depositId: null };
     });
-    await tryEnqueueBookingEvent(db, tenantId, result.bookingId, "booking_created", "created", now);
+    if (!result.depositId) await tryEnqueueBookingEvent(db, tenantId, result.bookingId, "booking_created", "created", now);
     return result;
   } catch (error) {
     // Corrida: outra transação reservou entre a checagem e o INSERT.
@@ -344,19 +371,28 @@ export async function cancelBooking(
   actor: BookingActor,
   now: Date = new Date(),
 ): Promise<void> {
-  await withTenant(db, tenantId, async (tx) => {
+  const wasAwaitingDeposit = await withTenant(db, tenantId, async (tx) => {
     const booking = await getBookingOrThrow(tx, tenantId, bookingId);
     if (!TRANSITIONS[booking.status].includes("canceled")) {
       throw new BookingError("invalid_transition");
     }
-    await assertCustomerWindow(tx, tenantId, actor, booking.startsAt, now);
+    const awaiting = booking.status === "awaiting_deposit";
+    // Reserva sem sinal pago: o cliente pode desistir a qualquer momento (o horário ainda não foi confirmado).
+    if (!awaiting) await assertCustomerWindow(tx, tenantId, actor, booking.startsAt, now);
     await tx
       .update(bookings)
       .set({ status: "canceled", canceledAt: now, canceledBy: actor, updatedAt: now })
       .where(and(eq(bookings.tenantId, tenantId), eq(bookings.id, bookingId)));
+    if (awaiting) {
+      await tx.update(bookingDeposits).set({ status: "canceled", updatedAt: now })
+        .where(and(eq(bookingDeposits.tenantId, tenantId), eq(bookingDeposits.bookingId, bookingId), eq(bookingDeposits.status, "pending")));
+      return true;
+    }
     await enqueueTestPushEvent(tx, tenantId, bookingId, "booking_canceled", "canceled", now);
+    return false;
   });
-  await tryEnqueueBookingEvent(db, tenantId, bookingId, "canceled", "canceled", now);
+  // Quem não pagou o sinal nunca recebeu o "agendamento criado": não faz sentido avisar o cancelamento.
+  if (!wasAwaitingDeposit) await tryEnqueueBookingEvent(db, tenantId, bookingId, "canceled", "canceled", now);
 }
 
 export async function setBookingStatus(

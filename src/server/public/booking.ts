@@ -1,6 +1,7 @@
 import type { Db } from "@/db/types";
 import { BookingError, SLOT_TAKEN_MESSAGE, type BookingErrorCode } from "@/server/agenda/errors";
 import { createBooking } from "@/server/agenda/bookings";
+import { depositBaseUrl, depositOptionsFor, startDepositCharges } from "@/server/deposit/flow";
 import { limitBookingIp, limitBookingPhone } from "@/server/security/limits";
 import { rateLimitMessage } from "@/server/security/rate-limit";
 import { bookInputSchema, fieldErrorsOf, MESSAGES } from "./schemas";
@@ -70,7 +71,9 @@ export async function bookPublic(
   }
 
   try {
-    const { bookingId, manageToken } = await createBooking(
+    // Sinal ligado (e conta do Mercado Pago ativa): o horário fica reservado esperando o pagamento.
+    const deposit = await depositOptionsFor(db, resolved.tenant.id, now);
+    const { bookingId, manageToken, depositId } = await createBooking(
       db,
       resolved.tenant.id,
       {
@@ -79,9 +82,16 @@ export async function bookPublic(
         startsAt: new Date(input.startsAt),
         customer: { name: input.name, phone: input.phone, email: input.email || null },
         source: "public",
+        deposit,
       },
       now,
     );
+    if (depositId) {
+      // Gera o Pix e o link do cartão agora; se falhar, a página de pagamento oferece tentar de novo.
+      await startDepositCharges(db, depositId, { backUrl: `${depositBaseUrl()}/agendamento/${manageToken}` }, { now }).catch((error) => {
+        console.error("Sinal: falha ao preparar a cobrança", error instanceof Error ? error.name : error);
+      });
+    }
     const booking = await getBookingView(db, resolved.tenant.id, bookingId, resolved.tenant.timezone);
     return { ok: true, token: manageToken, booking };
   } catch (error) {

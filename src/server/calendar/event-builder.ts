@@ -3,7 +3,7 @@ import type { GoogleEvent } from "./google-api";
 
 export type CalendarBooking = {
   id: string;
-  status: "scheduled" | "confirmed" | "completed" | "no_show" | "canceled";
+  status: "scheduled" | "confirmed" | "completed" | "no_show" | "canceled" | "awaiting_deposit";
   startsAt: Date;
   endsAt: Date;
   totalCents: number;
@@ -19,6 +19,7 @@ const STATUS_LABEL: Record<CalendarBooking["status"], string> = {
   completed: "Concluído",
   no_show: "Faltou",
   canceled: "Cancelado",
+  awaiting_deposit: "Aguardando sinal",
 };
 
 /** Cores do Google Agenda (colorId): confirmado verde, concluído cinza, falta vermelho; agendado usa a cor da agenda. */

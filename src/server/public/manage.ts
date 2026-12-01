@@ -12,6 +12,7 @@ import {
 import { BookingError } from "@/server/agenda/errors";
 import { loadAvailabilityContext } from "@/server/agenda/load";
 import { diffDays, localDateOf } from "@/server/agenda/time";
+import { afterBookingCanceled, depositBaseUrl, getDepositByBooking, refreshDepositFromPage, startDepositCharges } from "@/server/deposit/flow";
 import { withTenant } from "@/server/tenant-db";
 import type { PublicSlot } from "./slots";
 import { getPublicTenant, toPublicTenant, type PublicTenant } from "./tenant";
@@ -20,9 +21,23 @@ import { getBookingView, type BookingView } from "./view";
 const MIN_MS = 60_000;
 const MAX_TOKEN_LENGTH = 100;
 
+/** Sinal do agendamento, como o cliente o vê na página de pagamento. */
+export type DepositView = {
+  status: string;
+  amountCents: number;
+  /** ISO 8601. */
+  expiresAt: string;
+  pixQrCode: string | null;
+  pixQrBase64: string | null;
+  cardCheckoutUrl: string | null;
+  chargeError: string | null;
+};
+
 export type ManageView = {
   tenant: PublicTenant;
   booking: BookingView;
+  /** Só quando o agendamento tem sinal. */
+  deposit: DepositView | null;
   /** Agendado e ainda no futuro: dá para confirmar presença pelo link. */
   canConfirm: boolean;
   /** Ainda dá para remarcar ou cancelar sozinha (status e prazo do salão). */
@@ -65,9 +80,21 @@ export async function getManageView(
   if (!resolved) return null;
   const booking = await getBookingView(db, resolved.tenantId, resolved.bookingId, resolved.tenant.timezone);
   const canChange = allowsChange(booking, resolved.tenant.cancelWindowMin, now);
+  const deposit = await getDepositByBooking(db, resolved.tenantId, resolved.bookingId);
   return {
     tenant: toPublicTenant(resolved.tenant),
     booking,
+    deposit: deposit
+      ? {
+          status: deposit.status,
+          amountCents: deposit.amountCents,
+          expiresAt: deposit.expiresAt.toISOString(),
+          pixQrCode: deposit.pixQrCode,
+          pixQrBase64: deposit.pixQrBase64,
+          cardCheckoutUrl: deposit.cardCheckoutUrl,
+          chargeError: deposit.chargeError,
+        }
+      : null,
     canConfirm: booking.status === "scheduled" && new Date(booking.startsAt).getTime() > now.getTime(),
     canChange,
     canReschedule: canChange && (await tenantCanBook(db, resolved.tenant.slug, now)),
@@ -79,6 +106,7 @@ export async function cancelByToken(db: Db, token: string, now: Date = new Date(
   const resolved = await resolveToken(db, token);
   if (!resolved) throw new BookingError("not_found");
   await cancelBooking(db, resolved.tenantId, resolved.bookingId, "customer", now);
+  await afterBookingCanceled(db, resolved.tenantId, resolved.bookingId);
 }
 
 /**
@@ -193,4 +221,27 @@ export async function listRescheduleDates(
   const ctx = await rescheduleContext(db, token, start, now, days);
   if (!ctx || ctx.professionals.length === 0) return [];
   return getAvailableDates(ctx, start, days);
+}
+
+/**
+ * Página de pagamento: consulta o Mercado Pago (com limite) caso o aviso tenha atrasado e devolve o status
+ * atual do agendamento. `null` se o token não existe.
+ */
+export async function refreshDepositByToken(db: Db, token: string, now: Date = new Date()): Promise<{ status: BookingView["status"] } | null> {
+  const resolved = await resolveToken(db, token);
+  if (!resolved) return null;
+  const deposit = await getDepositByBooking(db, resolved.tenantId, resolved.bookingId);
+  if (deposit) await refreshDepositFromPage(db, deposit, { now });
+  const booking = await getBookingView(db, resolved.tenantId, resolved.bookingId, resolved.tenant.timezone);
+  return { status: booking.status };
+}
+
+/** Tenta de novo gerar o Pix e o link do cartão (quando falharam na reserva). */
+export async function retryDepositChargesByToken(db: Db, token: string, now: Date = new Date()): Promise<boolean> {
+  const resolved = await resolveToken(db, token);
+  if (!resolved) return false;
+  const deposit = await getDepositByBooking(db, resolved.tenantId, resolved.bookingId);
+  if (!deposit || deposit.status !== "pending") return false;
+  const updated = await startDepositCharges(db, deposit.id, { backUrl: `${depositBaseUrl()}/agendamento/${token}` }, { now });
+  return Boolean(updated?.pixPaymentId || updated?.cardPreferenceId);
 }

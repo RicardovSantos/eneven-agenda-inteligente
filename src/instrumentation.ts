@@ -50,6 +50,21 @@ export async function register() {
     );
   }
 
+  const { depositFeatureEnabled } = await import("@/server/deposit/config");
+  if (depositFeatureEnabled(process.env)) {
+    const { getDb } = await import("@/db/client");
+    const { runDepositCycle } = await import("@/server/deposit/flow");
+    const { startWhatsAppTimer: startTimer } = await import("@/server/whatsapp/timer");
+    // Sinal: confere e libera os horários com prazo de pagamento vencido, a cada minuto.
+    startTimer(
+      async () => {
+        const result = await runDepositCycle(await getDb());
+        if (result.checked) console.info("Ciclo do sinal:", JSON.stringify(result));
+      },
+      { intervalMs: 60_000, firstDelayMs: 45_000, registry: namedRegistry("__enevenDepositTimerRegistry"), log: console },
+    );
+  }
+
   const { livePushEnabled, pushVapid } = await import("@/server/push/mode");
   const vapid = pushVapid(process.env);
   if (vapid && livePushEnabled(process.env)) {

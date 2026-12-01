@@ -45,6 +45,8 @@ export const bookingStatus = pgEnum("booking_status", [
   "completed",
   "no_show",
   "canceled",
+  /** Reservado pela página pública, esperando o sinal (ocupa o horário; não notifica nem vai ao Google). */
+  "awaiting_deposit",
 ]);
 
 export const invitationRole = pgEnum("invitation_role", [
@@ -1110,4 +1112,46 @@ export const depositSettings = pgTable("deposit_settings", {
   check("deposit_settings_fixed_check", sql`${t.fixedCents} is null or ${t.fixedCents} between 100 and 1000000`),
   check("deposit_settings_percent_check", sql`${t.percent} is null or ${t.percent} between 1 and 100`),
   check("deposit_settings_amount_present", sql`(${t.amountType} = 'fixed' and ${t.fixedCents} is not null) or (${t.amountType} = 'percent' and ${t.percent} is not null)`),
+]);
+
+/**
+ * Sinal de um agendamento feito pela página pública. Nasce `pending` junto com o agendamento
+ * (`awaiting_deposit`). Só o pagamento conferido na API do Mercado Pago o aprova. Os dados do Pix (copia e
+ * cola, QR) e o link do cartão ficam aqui para a página de pagamento.
+ */
+export const bookingDeposits = pgTable("booking_deposits", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: tenantIdColumn(),
+  bookingId: uuid("booking_id").notNull(),
+  amountCents: integer("amount_cents").notNull(),
+  /** pending | approved | expired (prazo vencido, horário liberado) | canceled (desistiu/cancelado) | paid_after_cancel */
+  status: text("status").notNull().default("pending"),
+  expiresAt: timestamptz("expires_at").notNull(),
+  /** Conta do Mercado Pago que recebe (id do usuário), fixada na criação. */
+  providerUserId: text("provider_user_id").notNull(),
+  pixPaymentId: text("pix_payment_id"),
+  pixQrCode: text("pix_qr_code"),
+  pixQrBase64: text("pix_qr_base64"),
+  cardPreferenceId: text("card_preference_id"),
+  cardCheckoutUrl: text("card_checkout_url"),
+  /** Erro ao gerar as cobranças (a página oferece tentar de novo). */
+  chargeError: text("charge_error"),
+  paidPaymentId: text("paid_payment_id"),
+  paidMethod: text("paid_method"),
+  paidAt: timestamptz("paid_at"),
+  /** Última conferência no Mercado Pago (limita consultas da página) e próxima tentativa da expiração. */
+  checkedAt: timestamptz("checked_at"),
+  nextCheckAt: timestamptz("next_check_at"),
+  createdAt: timestamptz("created_at").notNull().defaultNow(),
+  updatedAt: timestamptz("updated_at").notNull().defaultNow(),
+}, (t) => [
+  unique("booking_deposits_booking_unique").on(t.bookingId),
+  foreignKey({
+    name: "booking_deposits_booking_fk",
+    columns: [t.tenantId, t.bookingId],
+    foreignColumns: [bookings.tenantId, bookings.id],
+  }).onDelete("cascade"),
+  index("booking_deposits_pending_idx").on(t.status, t.expiresAt),
+  check("booking_deposits_status_check", sql`${t.status} in ('pending', 'approved', 'expired', 'canceled', 'paid_after_cancel')`),
+  check("booking_deposits_amount_check", sql`${t.amountCents} >= 100`),
 ]);

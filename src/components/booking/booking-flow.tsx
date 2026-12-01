@@ -3,6 +3,7 @@
 import { ChevronDown, ChevronLeft, Loader2, Search, Users } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { bookAction, getDatesAction, getSlotsAction } from "@/app/[slug]/actions";
 import { FormAlert } from "@/components/auth/form-alert";
 import { TextField } from "@/components/auth/text-field";
@@ -100,6 +101,7 @@ export function BookingFlow({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const router = useRouter();
   const [done, setDone] = useState<{ token: string; booking: BookingView; firstName: string } | null>(null);
 
   const selected = useMemo(
@@ -253,6 +255,11 @@ export function BookingFlow({
       });
       if (result.ok) {
         saveCustomer({ name, phone: form.phone });
+        if (result.booking.status === "awaiting_deposit") {
+          // Sinal exigido: a página do agendamento mostra o pagamento (Pix e cartão).
+          router.push(`/agendamento/${result.token}`);
+          return;
+        }
         setDone({ token: result.token, booking: result.booking, firstName: name.split(/\s+/)[0] });
         // Recarregar a página cai na gestão do agendamento, não numa agenda vazia.
         window.history.replaceState(null, "", `/agendamento/${result.token}`);

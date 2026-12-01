@@ -363,7 +363,11 @@ export function BookingDetail({
               </Button>
             ) : null}
 
-            {active ? (
+            {status === "awaiting_deposit" ? (
+              <p className="text-sm text-ink-muted">Esperando o cliente pagar o sinal. Se não pagar no prazo de 30 minutos, o horário é liberado sozinho; pago, o agendamento vira “Agendado”.</p>
+            ) : null}
+
+            {active || status === "awaiting_deposit" ? (
               <button
                 type="button"
                 disabled={pending !== null}

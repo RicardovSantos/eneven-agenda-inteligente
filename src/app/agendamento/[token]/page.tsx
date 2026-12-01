@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/client";
+import { DepositPayment } from "@/components/booking/deposit-payment";
 import { ManageBooking } from "@/components/booking/manage-booking";
 import { PublicShell } from "@/components/booking/shell";
 import { loadPublicHeader } from "@/server/public/header";
@@ -20,23 +21,33 @@ export default async function ManageBookingPage({ params }: PageProps<"/agendame
   const view = await getManageView(db, token);
   if (!view) notFound();
 
-  const { tenant, booking, canConfirm, canChange, canReschedule } = view;
+  const { tenant, booking, deposit, canConfirm, canChange, canReschedule } = view;
   const { today } = await loadPublicHeader(db, tenant);
+  const bookingTenant = {
+    slug: tenant.slug,
+    name: tenant.name,
+    brandColor: tenant.brandColor,
+    logoUrl: tenant.logoUrl,
+    whatsapp: tenant.whatsapp,
+    address: tenant.address,
+    subtitle: null,
+    timezone: tenant.timezone,
+  };
+
+  if (booking.status === "awaiting_deposit" && deposit) {
+    return (
+      <PublicShell brandColor={tenant.brandColor}>
+        <DepositPayment token={token} tenant={bookingTenant} booking={booking} deposit={deposit} />
+      </PublicShell>
+    );
+  }
 
   return (
     <PublicShell brandColor={tenant.brandColor}>
       <ManageBooking
         token={token}
-        tenant={{
-          slug: tenant.slug,
-          name: tenant.name,
-          brandColor: tenant.brandColor,
-          logoUrl: tenant.logoUrl,
-          whatsapp: tenant.whatsapp,
-          address: tenant.address,
-          subtitle: null,
-          timezone: tenant.timezone,
-        }}
+        tenant={bookingTenant}
+        depositPaidCents={deposit?.status === "approved" ? deposit.amountCents : undefined}
         booking={booking}
         canConfirm={canConfirm}
         canChange={canChange}

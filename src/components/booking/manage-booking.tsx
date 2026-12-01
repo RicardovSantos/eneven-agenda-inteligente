@@ -46,6 +46,7 @@ export function ManageBooking({
   canChange,
   canReschedule,
   today,
+  depositPaidCents,
 }: {
   token: string;
   tenant: BookingTenant;
@@ -56,6 +57,8 @@ export function ManageBooking({
   /** Pode remarcar: dentro do prazo e o salão aceita agendamentos. */
   canReschedule: boolean;
   today: string;
+  /** Sinal já pago (aparece no resumo). */
+  depositPaidCents?: number;
 }) {
   const router = useRouter();
   const [mode, setMode] = useState<"view" | "reschedule">("view");
@@ -257,7 +260,7 @@ export function ManageBooking({
       </div>
 
       <div className={canceled ? "opacity-60" : undefined}>
-        <BookingDetails booking={booking} tenant={tenant} />
+        <BookingDetails booking={booking} tenant={tenant} depositCents={depositPaidCents} depositPaid={Boolean(depositPaidCents)} />
       </div>
 
       {active && !canChange ? (

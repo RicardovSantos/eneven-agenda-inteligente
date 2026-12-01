@@ -23,9 +23,15 @@ export function mercadoPagoOAuthConfig(env: Env = process.env): MercadoPagoOAuth
 }
 
 /**
- * O sinal só liga com o interruptor `DEPOSIT_ENABLED=true` e as credenciais do aplicativo OAuth. Desligado,
+ * O sinal só liga com o interruptor `DEPOSIT_ENABLED=true`, as credenciais do aplicativo OAuth e a assinatura
+ * secreta dos avisos. Desligado,
  * a tela em Configurações aparece travada ("Em breve") e nenhum agendamento é afetado.
  */
 export function depositFeatureEnabled(env: Env = process.env): boolean {
-  return env.DEPOSIT_ENABLED === "true" && mercadoPagoOAuthConfig(env) !== null;
+  return env.DEPOSIT_ENABLED === "true" && mercadoPagoOAuthConfig(env) !== null && Boolean(depositWebhookSecret(env));
+}
+
+/** Assinatura secreta dos avisos (webhooks) do aplicativo OAuth no Mercado Pago. */
+export function depositWebhookSecret(env: Env = process.env): string | null {
+  return env.MERCADO_PAGO_DEPOSIT_WEBHOOK_SECRET?.trim() || null;
 }

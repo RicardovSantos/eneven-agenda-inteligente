@@ -34,7 +34,8 @@ describe("configuração do sinal", () => {
     expect(depositFeatureEnabled({})).toBe(false);
     expect(depositFeatureEnabled({ DEPOSIT_ENABLED: "true", MERCADO_PAGO_OAUTH_CLIENT_ID: "a" })).toBe(false);
     expect(depositFeatureEnabled({ DEPOSIT_ENABLED: "false", MERCADO_PAGO_OAUTH_CLIENT_ID: "a", MERCADO_PAGO_OAUTH_CLIENT_SECRET: "b" })).toBe(false);
-    expect(depositFeatureEnabled({ DEPOSIT_ENABLED: "true", MERCADO_PAGO_OAUTH_CLIENT_ID: "a", MERCADO_PAGO_OAUTH_CLIENT_SECRET: "b" })).toBe(true);
+    expect(depositFeatureEnabled({ DEPOSIT_ENABLED: "true", MERCADO_PAGO_OAUTH_CLIENT_ID: "a", MERCADO_PAGO_OAUTH_CLIENT_SECRET: "b" })).toBe(false);
+    expect(depositFeatureEnabled({ DEPOSIT_ENABLED: "true", MERCADO_PAGO_OAUTH_CLIENT_ID: "a", MERCADO_PAGO_OAUTH_CLIENT_SECRET: "b", MERCADO_PAGO_DEPOSIT_WEBHOOK_SECRET: "w" })).toBe(true);
     expect(mercadoPagoOAuthConfig({ MERCADO_PAGO_OAUTH_CLIENT_ID: " a ", MERCADO_PAGO_OAUTH_CLIENT_SECRET: "b" })).toEqual({ clientId: "a", clientSecret: "b" });
   });
 });

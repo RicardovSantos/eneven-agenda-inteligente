@@ -20,6 +20,7 @@ import {
 } from "@/lib/whatsapp";
 import { hashToken } from "@/server/auth/session";
 import { appUrl } from "@/server/email/templates";
+import { afterBookingCanceled } from "@/server/deposit/flow";
 import { withTenant } from "@/server/tenant-db";
 import { isTenantActive } from "@/server/tenants/release";
 import { getAvailableDates, getAvailableSlots } from "./availability";
@@ -173,6 +174,7 @@ export async function cancelBookingAsStaff(
 ): Promise<{ whatsappUrl: string }> {
   await loadOwned(db, actor, bookingId);
   await cancelBooking(db, actor.tenantId, bookingId, "staff", now);
+  await afterBookingCanceled(db, actor.tenantId, bookingId);
   const { phone, booking } = await notificationData(db, actor.tenantId, bookingId);
   return { whatsappUrl: buildWhatsAppLink(phone, canceledText(booking)) };
 }

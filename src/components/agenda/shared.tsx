@@ -10,6 +10,7 @@ export const STATUS_LABEL: Record<BookingStatus, string> = {
   completed: "Atendido",
   no_show: "Faltou",
   canceled: "Cancelado",
+  awaiting_deposit: "Aguardando sinal",
 };
 
 /** Cartão da lista por status (docs/design/sistema-visual.md): cor + texto, nunca só cor. */
@@ -21,6 +22,7 @@ export const STATUS_CARD: Record<BookingStatus, string> = {
   no_show:
     "border border-line bg-surface shadow-[inset_3px_0_0_#C2410C] dark:shadow-[inset_3px_0_0_#FB923C]",
   canceled: "border border-line bg-surface opacity-60",
+  awaiting_deposit: "border-[1.5px] border-dashed border-primary bg-surface",
 };
 
 export const STATUS_BADGE: Record<BookingStatus, string> = {
@@ -29,6 +31,7 @@ export const STATUS_BADGE: Record<BookingStatus, string> = {
   completed: "bg-line text-ink-muted",
   no_show: "bg-[#FFF4ED] text-[#9A3412] dark:bg-danger-soft dark:text-[#fb923c]",
   canceled: "bg-line text-ink-muted",
+  awaiting_deposit: "bg-[#FFF8E1] text-[#8A5A00] dark:bg-[#33290f] dark:text-[#f5c451]",
 };
 
 export function StatusPill({ status, className }: { status: BookingStatus; className?: string }) {

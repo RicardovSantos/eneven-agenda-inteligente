@@ -281,6 +281,13 @@
       "when": 1796156016314,
       "tag": "0039_sinal_conta_mercado_pago",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796156961441,
+      "tag": "0040_sinal_pagamento",
+      "breakpoints": true
     }
   ]
 }

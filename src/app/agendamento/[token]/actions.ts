@@ -10,7 +10,9 @@ import {
   getManageView,
   listRescheduleDates,
   listRescheduleSlots,
+  refreshDepositByToken,
   rescheduleByToken,
+  retryDepositChargesByToken,
 } from "@/server/public/manage";
 import { isRealDate, rescheduleInputSchema, MESSAGES } from "@/server/public/schemas";
 import type { PublicSlot } from "@/server/public/slots";
@@ -112,6 +114,35 @@ export async function confirmAction(token: string): Promise<Done | Failure> {
     if (error instanceof BookingError) return { ok: false, error: error.message };
     unstable_rethrow(error);
     console.error("Falha ao confirmar presença", error instanceof Error ? error.name : error);
+    return { ok: false, error: GENERIC };
+  }
+}
+
+/** Página de pagamento do sinal: o status atual (e confere no Mercado Pago, com limite, se o aviso atrasou). */
+export async function depositStatusAction(token: string): Promise<{ ok: true; status: string } | Failure> {
+  const limit = limitPublicRead(await currentClientIp());
+  if (!limit.ok) return { ok: false, error: rateLimitMessage(limit.retryAfterSec) };
+  try {
+    const result = await refreshDepositByToken(await getDb(), token);
+    return result ? { ok: true, status: result.status } : { ok: false, error: GENERIC };
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("Falha ao conferir o sinal", error instanceof Error ? error.name : error);
+    return { ok: false, error: GENERIC };
+  }
+}
+
+/** Tenta gerar de novo o Pix e o link do cartão. */
+export async function retryDepositAction(token: string): Promise<Done | Failure> {
+  const limit = limitManage(await currentClientIp());
+  if (!limit.ok) return { ok: false, error: rateLimitMessage(limit.retryAfterSec) };
+  try {
+    const ok = await retryDepositChargesByToken(await getDb(), token);
+    revalidatePath("/agendamento/[token]", "page");
+    return ok ? { ok: true } : { ok: false, error: "Não foi possível gerar o pagamento agora. Tente de novo em instantes." };
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("Falha ao gerar o pagamento do sinal", error instanceof Error ? error.name : error);
     return { ok: false, error: GENERIC };
   }
 }

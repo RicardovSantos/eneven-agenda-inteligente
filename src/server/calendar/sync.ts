@@ -123,8 +123,9 @@ export async function syncConnection(db: Db, connection: Connection, deps: Calen
       const mapped = existing.get(row.id);
       const mine = ownProfessionals === null || ownProfessionals.has(row.professionalId);
       try {
-        if (row.status === "canceled" || !mine) {
-          // Cancelado, ou remarcado para outro profissional: o evento sai da agenda desta pessoa.
+        if (row.status === "canceled" || row.status === "awaiting_deposit" || !mine) {
+          // Cancelado, esperando o sinal (ainda não confirmado) ou remarcado para outro profissional: o evento
+          // não fica na agenda desta pessoa.
           if (mapped) {
             await deleteEvent(await token(), connection.calendarId, mapped.googleEventId, deps.fetcher);
             await db.delete(googleCalendarEvents).where(eq(googleCalendarEvents.id, mapped.id));
