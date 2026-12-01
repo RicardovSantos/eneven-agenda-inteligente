@@ -50,22 +50,34 @@
 
 ## Como ligar (Ricardo)
 
-1. No Mercado Pago (conta da Eneven), em **Suas integrações**, criar (ou reaproveitar o do Delivery) um
-   aplicativo e cadastrar a URL de retorno `https://agenda.eneven.com.br/api/sinal/mercado-pago/retorno`.
-2. **Ativar PKCE** nos detalhes do aplicativo (a Agenda sempre manda o desafio S256).
-3. Em **Webhooks** do aplicativo, copiar a **assinatura secreta** (as cobranças já mandam o endereço de aviso
-   `https://agenda.eneven.com.br/api/webhooks/mercado-pago-sinal` em cada pagamento).
-4. No servidor (Easypanel):
-   ```
-   MERCADO_PAGO_OAUTH_CLIENT_ID=...
-   MERCADO_PAGO_OAUTH_CLIENT_SECRET=...
-   MERCADO_PAGO_DEPOSIT_WEBHOOK_SECRET=...
-   DEPOSIT_ENABLED=true
-   ```
-   Sem as quatro, nada aparece. Segredos só nas variáveis do servidor, nunca no chat ou no repositório.
-5. **Teste real antes de anunciar**: conectar uma conta, ligar o sinal com R$ 1,00, agendar pelo link e pagar
-   com Pix e com cartão; desistir de um; deixar um vencer. Confirmar no teste real: a assinatura do aviso com
-   pagamentos de contas conectadas, o e-mail do pagador no Pix e o cancelamento do Pix.
+**Já feito no Easypanel (01-12-2026, serviço `eneven/agenda-web`):** as quatro variáveis foram criadas. As três do
+Mercado Pago reaproveitam o **mesmo aplicativo OAuth do Eneven Delivery** (valores copiados do `delivery-api`:
+`MP_CLIENT_ID`, `MP_CLIENT_SECRET`, `MP_WEBHOOK_SECRET`), e `DEPOSIT_ENABLED` ficou `false`:
+
+```
+MERCADO_PAGO_OAUTH_CLIENT_ID=...            (mesmo do Delivery)
+MERCADO_PAGO_OAUTH_CLIENT_SECRET=...        (mesmo do Delivery)
+MERCADO_PAGO_DEPOSIT_WEBHOOK_SECRET=...     (mesmo do Delivery)
+DEPOSIT_ENABLED=false                       (troque para true quando o teste real passar)
+```
+
+As variáveis só valem para o container depois de reiniciar/deploy. **Falta, do seu lado:**
+
+1. No aplicativo do Mercado Pago (o mesmo do Delivery), em **Redirect URLs**, **acrescentar**
+   `https://agenda.eneven.com.br/api/sinal/mercado-pago/retorno` (sem tirar a do Delivery, que é
+   `https://api.pedir.eneven.com.br/loja/pagamentos/mercadopago/retorno`). Se o painel só aceitar uma URL,
+   crie um aplicativo novo para a Agenda e troque as três variáveis.
+2. Conferir que o **PKCE** está ativo nesse aplicativo (o Delivery já usa; a Agenda sempre manda S256).
+3. Conferir em **Webhooks** do aplicativo que a assinatura secreta é a mesma que está em
+   `MERCADO_PAGO_DEPOSIT_WEBHOOK_SECRET`. Os avisos da Agenda vão para
+   `https://agenda.eneven.com.br/api/webhooks/mercado-pago-sinal` (a URL vai em cada cobrança).
+4. **Teste real antes de anunciar**: com `DEPOSIT_ENABLED=true`, conectar uma conta, ligar o sinal com R$ 1,00,
+   agendar pelo link e pagar com Pix e com cartão; desistir de um; deixar um vencer. Confirmar no teste real: a
+   assinatura do aviso com pagamentos de contas conectadas, o e-mail do pagador no Pix e o cancelamento do Pix.
+
+Atenção ao reaproveitar o aplicativo: na tela de autorização do Mercado Pago o dono vê o **nome do aplicativo**
+(o do Delivery). Se isso confundir os donos da Agenda, crie um aplicativo próprio, com o nome da Agenda.
+Segredos só nas variáveis do servidor, nunca no chat ou no repositório.
 
 ## Ainda falta
 
