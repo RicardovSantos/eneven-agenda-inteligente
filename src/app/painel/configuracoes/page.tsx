@@ -11,6 +11,7 @@ import {
   Store,
   Trash2,
   Users,
+  Wallet,
 } from "lucide-react";
 import type { Metadata } from "next";
 import { SettingsGroup, SettingsRow } from "@/components/settings/settings-nav";
@@ -45,6 +46,7 @@ export default async function ConfiguracoesPage() {
       <SettingsGroup title="Atendimento">
         <SettingsRow href={`${BASE}/horario`} Icon={Clock} label="Horário de atendimento" description="Dias e horários em que você atende" />
         <SettingsRow href={`${BASE}/regras`} Icon={SlidersHorizontal} label="Regras de agendamento" description="Intervalos, antecedência e cancelamento" />
+        <SettingsRow href={`${BASE}/sinal`} Icon={Wallet} label="Sinal do agendamento" description="Pedir um sinal por Pix ou cartão para confirmar" />
       </SettingsGroup>
 
       <SettingsGroup title="Equipe">

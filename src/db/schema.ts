@@ -1061,3 +1061,53 @@ export const googleCalendarEvents = pgTable("google_calendar_events", {
   unique("google_calendar_events_connection_booking_unique").on(t.connectionId, t.bookingId),
   index("google_calendar_events_booking_idx").on(t.tenantId, t.bookingId),
 ]);
+
+/**
+ * Conta do Mercado Pago do estabelecimento para receber o sinal dos agendamentos (OAuth: o dinheiro cai direto
+ * na conta do dono; a Eneven só cria cobranças com o token autorizado). Tokens cifrados. Tabela só do servidor:
+ * a conexão da aplicação com papel restrito não a lê.
+ */
+export const depositAccounts = pgTable("deposit_accounts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: tenantIdColumn(),
+  provider: text("provider").notNull().default("mercado_pago"),
+  /** Id do usuário no Mercado Pago: reconectar com outra conta troca a conta que recebe. */
+  providerUserId: text("provider_user_id").notNull(),
+  /** Só para mostrar ao dono qual conta recebe. */
+  accountEmail: text("account_email"),
+  accountNickname: text("account_nickname"),
+  accessTokenEnc: text("access_token_enc").notNull(),
+  refreshTokenEnc: text("refresh_token_enc").notNull(),
+  tokenExpiresAt: timestamptz("token_expires_at").notNull(),
+  liveMode: boolean("live_mode").notNull().default(false),
+  /** `needs_reconnect`: o Mercado Pago recusou a credencial (acesso retirado ou vencido). */
+  status: text("status").notNull().default("active"),
+  lastError: text("last_error"),
+  connectedByUserId: uuid("connected_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamptz("created_at").notNull().defaultNow(),
+  updatedAt: timestamptz("updated_at").notNull().defaultNow(),
+}, (t) => [
+  unique("deposit_accounts_tenant_unique").on(t.tenantId),
+  check("deposit_accounts_provider_check", sql`${t.provider} in ('mercado_pago')`),
+  check("deposit_accounts_status_check", sql`${t.status} in ('active', 'needs_reconnect')`),
+]);
+
+/**
+ * Regra do sinal por estabelecimento. Desligado por padrão; só liga com a conta do Mercado Pago conectada.
+ * Valor fixo (centavos) ou percentual do total do agendamento, à escolha do dono.
+ */
+export const depositSettings = pgTable("deposit_settings", {
+  tenantId: uuid("tenant_id")
+    .primaryKey()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  enabled: boolean("enabled").notNull().default(false),
+  amountType: text("amount_type").notNull().default("percent"),
+  fixedCents: integer("fixed_cents"),
+  percent: smallint("percent"),
+  updatedAt: timestamptz("updated_at").notNull().defaultNow(),
+}, (t) => [
+  check("deposit_settings_amount_type_check", sql`${t.amountType} in ('fixed', 'percent')`),
+  check("deposit_settings_fixed_check", sql`${t.fixedCents} is null or ${t.fixedCents} between 100 and 1000000`),
+  check("deposit_settings_percent_check", sql`${t.percent} is null or ${t.percent} between 1 and 100`),
+  check("deposit_settings_amount_present", sql`(${t.amountType} = 'fixed' and ${t.fixedCents} is not null) or (${t.amountType} = 'percent' and ${t.percent} is not null)`),
+]);

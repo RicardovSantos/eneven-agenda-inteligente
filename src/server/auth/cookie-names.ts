@@ -23,6 +23,10 @@ export const GOOGLE_PENDING_COOKIE = cookieName("ea_google_pending");
 export const GCAL_STATE_COOKIE = cookieName("ea_gcal_state");
 export const GCAL_VERIFIER_COOKIE = cookieName("ea_gcal_verifier");
 
+/** Fluxo "Conectar Mercado Pago" do sinal (state e PKCE, 10 min). */
+export const MP_DEPOSIT_STATE_COOKIE = cookieName("ea_mp_state");
+export const MP_DEPOSIT_VERIFIER_COOKIE = cookieName("ea_mp_verifier");
+
 /** Token do convite da equipe durante o "Continuar com Google" (assinado, 10 min). */
 export const INVITE_COOKIE = cookieName("ea_invite");
 

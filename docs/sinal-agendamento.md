@@ -1,6 +1,45 @@
-# Sinal no agendamento (planejamento)
+# Sinal no agendamento
 
-> Situação: **planejamento**, nada implementado. Este documento guia as próximas PRs.
+> Situação: **PR 1 pronta** (conta do Mercado Pago do dono + tela de configuração). O agendamento ainda não
+> muda: isso é a PR 2. **Não ligue `DEPOSIT_ENABLED` em produção antes da PR 2**, senão o dono consegue
+> "ligar o sinal" na tela sem que ele seja cobrado.
+
+## O que a PR 1 entregou
+
+- **Configurações > Atendimento > Sinal do agendamento** (`/painel/configuracoes/sinal`), só para o proprietário
+  e bloqueada no modo suporte. Com o recurso desligado aparece "Em breve".
+- **Conectar Mercado Pago** (`/api/sinal/mercado-pago/conectar` → `/retorno`): OAuth com `state` e PKCE S256 em
+  cookies de 10 min; confere que o perfil (`/users/me`) é da mesma conta que autorizou. Mostra a conta conectada
+  e avisa se é conta de teste. "Trocar de conta", "Reconectar" e "Desconectar".
+- **Tokens cifrados** (AES-256-GCM, chave derivada do `SESSION_SECRET` com rótulo próprio), tabela
+  `deposit_accounts` fora do alcance do papel restrito. `getValidAccessToken` renova 5 min antes de vencer;
+  falha passageira não derruba a conta, só credencial recusada vira "precisa reconectar".
+- **Regra do sinal** (`deposit_settings`, com RLS): desligado por padrão; valor fixo (R$ 1,00 a R$ 10.000,00)
+  ou percentual (1% a 100%), à escolha do dono; ligar exige conta ativa. Trocar para **outra** conta do
+  Mercado Pago ou desconectar **desliga** o sinal.
+- `depositCentsFor`: percentual arredonda para o centavo de cima, nunca passa do total do agendamento e abaixo
+  de R$ 1,00 não cobra (devolve 0). É o cálculo que a PR 2 vai usar.
+- Migração `0039_sinal_conta_mercado_pago`. Testes em `tests/deposit/deposit-account.test.ts`.
+
+## Como ligar (Ricardo)
+
+1. No Mercado Pago (conta da Eneven), em **Suas integrações**, criar (ou reaproveitar o do Delivery) um
+   aplicativo e cadastrar a URL de retorno `https://agenda.eneven.com.br/api/sinal/mercado-pago/retorno`.
+2. **Ativar PKCE** nos detalhes do aplicativo (a Agenda sempre manda o desafio S256).
+3. No servidor (Easypanel), só **depois da PR 2**:
+   ```
+   MERCADO_PAGO_OAUTH_CLIENT_ID=...
+   MERCADO_PAGO_OAUTH_CLIENT_SECRET=...
+   DEPOSIT_ENABLED=true
+   ```
+   Segredos só nas variáveis do servidor, nunca no chat ou no repositório.
+
+## Ainda falta (PRs seguintes)
+
+- Ao desconectar com sinais pendentes (PR 2): decidir o que fazer com os agendamentos "Aguardando sinal".
+- A exclusão de conta já apaga as linhas (cascata pelo estabelecimento); não há rota do Mercado Pago para a
+  plataforma retirar a autorização, então o dono retira pelo app do Mercado Pago se quiser.
+- Política de privacidade: citar o Mercado Pago quando o cliente passar a pagar (PR 2).
 
 O dono do estabelecimento pode exigir que o cliente pague um **sinal** (Pix ou cartão) para que o agendamento
 feito pela página pública seja confirmado. O dinheiro cai **direto na conta Mercado Pago do dono**; a Eneven não
@@ -104,6 +143,10 @@ O que se sabe do Mercado Pago (conferir no teste real antes de prometer ao dono)
 - O guia de vendedores do MP diz que **a tarifa não é cobrada em pagamento devolvido**; em devolução parcial a
   regra do Mercado Livre é proporcional. Confirmar no teste real.
 - A conta do dono precisa ter **saldo** no MP para a devolução sair.
+
+O estabelecimento já tem em **Regras de agendamento** o prazo "Cliente pode cancelar ou remarcar até"
+(`tenants.cancel_window_min`). A regra de devolução pode se apoiar nele: dentro do prazo o próprio cliente
+cancela e o sinal volta; fora dele, só falando com o estabelecimento.
 
 Proposta de regra configurável pelo dono:
 - **Estabelecimento cancela**: devolve sempre 100%.
