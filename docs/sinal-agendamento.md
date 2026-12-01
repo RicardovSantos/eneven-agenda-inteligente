@@ -88,11 +88,27 @@ Agendamento criado pelo **painel** não exige sinal (opcional no futuro).
 - **Stripe** para receber na conta do dono exigiria Stripe Connect (Eneven como plataforma): fica para depois.
 - Só o teste real confirma: hora do `x-signature`, e-mail do pagador, cancelamento da cobrança Pix.
 
-## Decisões pendentes (Ricardo)
+## Decisões (Ricardo, 01-12-2026)
 
-1. A Eneven cobra comissão sobre o sinal (`marketplace_fee` do Mercado Pago)?
-2. Sinal fixo, percentual ou os dois?
-3. Após pagar: `scheduled` ou já `confirmed`?
-4. Prazo para pagar (15 ou 30 min)?
-5. Primeira versão só Pix, cartão em seguida, ou os dois juntos?
-6. Regra de devolução em cancelamento pelo cliente (prazo mínimo de antecedência?).
+1. **Sem comissão da Eneven**: nada de `marketplace_fee`; o sinal inteiro vai para o dono (menos a taxa do MP).
+2. **Fixo ou percentual**, o dono escolhe nas configurações.
+3. **Após pagar: `scheduled`** (Agendado).
+4. **Prazo para pagar: 30 min** (casa com a validade mínima do Pix no MP; a cobrança nasce com ~31 min).
+5. **Pix e cartão juntos** na primeira versão do fluxo de pagamento (PRs 2 e 4 podem ir juntas).
+
+## Devolução (em aberto)
+
+O que se sabe do Mercado Pago (conferir no teste real antes de prometer ao dono):
+- A devolução pode ser total ou parcial, pela API (com o token do dono) ou pelo painel do MP, até ~180 dias
+  depois da aprovação. Pix volta para a conta do pagador; cartão volta na fatura.
+- O guia de vendedores do MP diz que **a tarifa não é cobrada em pagamento devolvido**; em devolução parcial a
+  regra do Mercado Livre é proporcional. Confirmar no teste real.
+- A conta do dono precisa ter **saldo** no MP para a devolução sair.
+
+Proposta de regra configurável pelo dono:
+- **Estabelecimento cancela**: devolve sempre 100%.
+- **Cliente cancela com antecedência mínima** (o dono escolhe, ex.: 24 h): devolve 100%.
+- **Cliente cancela em cima da hora ou falta**: o sinal fica com o estabelecimento.
+- **Remarcação** dentro da regra: o sinal passa para o novo horário.
+- No painel, botão "Devolver sinal" que chama a API do MP com o token do dono (sem precisar abrir o MP);
+  a tela de agendamento mostra a regra ao cliente antes de pagar.
