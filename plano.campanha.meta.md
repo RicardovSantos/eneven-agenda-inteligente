@@ -1,80 +1,87 @@
-# Plano de campanha Meta Ads — Eneven Agenda
+# Campanha Meta Ads — Eneven Agenda (teste, atualizado em 29/11/2026)
 
-Landing: https://agendamento.eneven.com.br/
-Conta de anúncios: Eneven Tech Principal (`1943153123311977`)
-Criativo: banner em imagem (4:5 e 9:16)
+Conta: Eneven Tech Principal (`1943153123311977`) · Página: Eneven (`1054373304423278`) · Instagram: @eneventech (`17841438342595029`)
+Criativo: [campanha-meta/anuncio-agenda-4x5.jpg](campanha-meta/anuncio-agenda-4x5.jpg) (tela real do app e logo oficial)
 
-## Resolver antes de gastar
+## O que a conta já ensinou
+Campanhas de set/2026: R$ 218,79 gastos. A de "interação WhatsApp" gastou R$ 211,92 para 19 conversas (R$ 11,15 cada) e 28 cliques no link (R$ 7,57 cada), com muita entrega para homens e para 55+. Por isso este teste usa tráfego para a landing, idade limitada e filtro de interesses.
 
-1. **Teste grátis.** A landing promete 30 dias grátis sem cartão, mas o app ainda dá 14 dias (`TRIAL_DAYS = 14` em `src/server/auth/signup.ts`). Ajustar o app para 30, ou não usar "30 dias" no banner.
-2. **Pixel na landing.** Não há registro de Pixel do Meta em agendamento.eneven.com.br. Sem ele o Meta não mede cadastro nem otimiza a entrega. Conferir em https://business.facebook.com/events_manager2.
-3. **Pagamento da conta.** Em 9/9 a conta pausou por limite de faturamento. Conferir a forma de pagamento em https://business.facebook.com/billing_hub.
-4. **UTMs.** Os botões da landing levam a `agenda.eneven.com.br/cadastro` com UTMs próprios (`utm_source=landing`). Confirmar se o `utm_source=meta` do anúncio chega até o cadastro; se não chegar, não dá para separar o tráfego do Meta.
+## Configuração
 
-## Passo a passo
+| Item | Valor |
+|---|---|
+| Campanha | `AGENDA \| trafego LP \| teste Dez26`, objetivo Tráfego |
+| Orçamento | R$ 20/dia no conjunto, de 01/12 a 08/12/2026 |
+| Otimização | Visualização da página (exige o pixel na landing) |
+| Local | Estado de São Paulo |
+| Idade e gênero | 22 a 55, todos |
+| Interesses (qualquer um) | Salões de beleza, Cosmetologia, Manicure |
+| E também | Empreendedorismo ou Pequenas e médias empresas |
+| Expansão Advantage de público | Desligada |
+| Posicionamentos | Feed do Instagram e do Facebook |
+| Público estimado | 5,5 a 6,5 milhões por mês |
 
-### 1. Criar o banner
-- Medidas: **1080×1350 (4:5)** para o feed e **1080×1920 (9:16)** para stories e reels. No 9:16, deixar 250 px livres no topo e na base.
-- Ferramenta: https://www.canva.com/create/facebook-ads/
-- Formato do arquivo: JPEG ou PNG.
-- Layout:
-  - Título: "Cada horário vazio é dinheiro que não volta."
-  - Subtítulo: "Agenda online com lembrete no WhatsApp para salão, estética e barbearia."
-  - Imagem: print real do app (celular com a agenda), no índigo `#3E07D2` da identidade.
-  - Preço: "A partir de R$ 39,90/mês."
-  - Prazo: "Teste grátis sem cartão" (só escrever "30 dias" depois de resolver o item 1).
-  - Botão: "Criar minha agenda grátis".
-- Regras: sem depoimento nem número de clientes inventado, sem promessa de resultado. O exemplo "2 faltas de R$ 90 por semana = R$ 720 por mês" vale se estiver marcado como exemplo.
+O Meta não tem filtro "dono de salão". Os interesses aproximam, e quem filtra de verdade é a arte e o texto.
+Massagem, piercing e clínicas de saúde ficam para um segundo conjunto, se o primeiro funcionar.
 
-### 2. Link do anúncio com rastreio
+Segmentação para a API:
+```json
+{"geo_locations":{"regions":[{"key":"460"}]},"age_min":22,"age_max":55,
+ "flexible_spec":[{"interests":[{"id":"6003088846792"},{"id":"6003062618007"},{"id":"6003988602106"}]},
+                  {"interests":[{"id":"6003371567474"},{"id":"6003136069408"}]}],
+ "publisher_platforms":["facebook","instagram"],
+ "facebook_positions":["feed"],"instagram_positions":["stream"],
+ "targeting_automation":{"advantage_audience":0}}
 ```
-https://agendamento.eneven.com.br/?utm_source=meta&utm_medium=paid&utm_campaign=agenda_cadastro&utm_content=banner_01
+
+## Anúncios (mesma arte, três textos)
+Botão: Cadastre-se.
+
+**A · Faltas**
+Título: `Lembrete no WhatsApp, 1 mês grátis`
+Texto:
+> Cliente esqueceu o horário e a cadeira ficou vazia? A Eneven Agenda manda o lembrete no WhatsApp na véspera, com botões para confirmar, remarcar ou cancelar. Teste 30 dias grátis, sem cartão.
+
+**B · Tempo**
+Título: `Sua cliente agenda sozinha, 24h`
+Texto:
+> Pare de largar o atendimento para responder "tem horário amanhã?". Sua cliente abre o seu link, escolhe serviço, profissional e horário, e você recebe o aviso no celular. 30 dias grátis, sem cartão.
+
+**C · Segmentos e preço**
+Título: `Agenda online a partir de R$ 39,90`
+Texto:
+> Para salão, manicure, estética, clínica, barbearia e piercing. Agendamento pelo link, lembrete automático no WhatsApp e agenda no celular. 30 dias grátis, sem cartão. Depois, a partir de R$ 39,90/mês.
+
+Link de cada anúncio (trocar `utm_content` por `a`, `b` ou `c`):
+```
+https://agendamento.eneven.com.br/?utm_source=meta&utm_medium=paid&utm_campaign=agenda_teste_dez26&utm_content=a
 ```
 
-### 3. Criar a campanha em https://adsmanager.facebook.com
+## Situação em 29/11/2026
+- Campanha `120249862525520135` e conjunto `120249862527200135` criados, pausados.
+- Anúncios A, B e C em rascunho no Gerenciador, com os aprimoramentos de IA desligados. Falta publicar.
+- O MCP não cria anúncios enquanto o app da Meta dele estiver em modo de desenvolvimento.
+- Pixel existente: `Clique do site LP` (`1603553214750928`), em lp.eneven.com.br e agendamento.eneven.com.br.
+- Pagamento: recarga por Pix, se a conta permitir fundos pré-pagos.
 
-**Campanha**
-- Objetivo: Tráfego.
-- Nome: `AGENDA | trafego LP | Nov26`.
-- Orçamento no nível da campanha (CBO): R$ 20/dia.
+## Antes de ligar
+1. **Pixel.** Instalado na landing em 29/11/2026 (`PageView` e `Lead` no clique de cadastro, com aviso e opção de recusar). Falta publicar a atualização da política de privacidade (branch `feat/privacidade-pixel-landing`).
+2. **Origem do cadastro.** Os botões da landing sobrescrevem as UTMs e o app não guarda a origem. Sem corrigir, contar os cadastros novos da semana no painel admin.
+3. **Teste do produto.** Fazer um agendamento real e conferir se o lembrete chega no WhatsApp.
+4. **Forma de pagamento** da conta de anúncios: https://business.facebook.com/billing_hub
 
-**Conjunto de anúncios**
-- Otimização: Visualizações da página de destino. Com R$ 20/dia não há cadastros suficientes para otimizar por eles (ver passo 6).
-- Público: Brasil, 25 a 55 anos, português, aberto, sem interesses. O Meta não tem segmentação "dono de salão", só interesses de consumo; com verba baixa, público aberto e banner que se autosseleciona funcionam melhor.
-- Posicionamentos: Advantage+ (ou só feed, stories e reels do Instagram e do Facebook).
-
-**Anúncio**
-- Subir as duas artes (4:5 e 9:16).
-- Link do site: o do passo 2.
-- Botão: Cadastre-se.
-- Texto principal:
-  > Você perde dinheiro toda vez que uma cliente esquece o horário. O Eneven Agenda manda o lembrete pelo WhatsApp, evita buraco na agenda e a cliente marca sozinha pelo seu link. Teste grátis, sem cartão. Planos a partir de R$ 39,90/mês.
-- Título: "Agenda online com lembrete no WhatsApp".
-
-### 4. Publicar e esperar
-- Revisar a prévia no celular e publicar.
-- Deixar rodar 7 dias sem mexer, para completar a fase de aprendizado. Total do teste: R$ 140.
-
-### 5. Ler os números
-No Gerenciador de Anúncios, ou pelo MCP do Meta Ads.
-
-Metas de partida (hipóteses, ajustar com os números reais):
-
-| Métrica | Bom | Ajustar |
+## Quando mexer
+| Momento | Sinal | Ação |
 |---|---|---|
-| CTR no link | acima de 1% | abaixo de 0,7%: trocar o banner |
-| Custo por clique | até R$ 1,50 | acima de R$ 3: público ou criativo fraco |
-| Cadastros (Hub ou app) | qualquer um com UTM meta | 0 cadastros com 100+ cliques: problema na página |
+| Depois de R$ 60 | CTR no link abaixo de 0,7% | Trocar o texto ou a arte |
+| Depois de R$ 60 | Um anúncio com custo por clique muito pior | Pausar só ele |
+| Fim dos 7 dias | CTR acima de 1% e clique até R$ 1,50 | Manter e passar a otimizar por cadastro |
+| 100 cliques ou mais | Nenhum cadastro | O problema é a página ou o cadastro |
 
-### 6. Decidir
-- Banner e página funcionaram: criar um segundo banner com outro ângulo e passar a otimizar por **cadastro** (evento do Pixel).
-- Cliques bons e zero cadastros: o problema é a página ou o cadastro, não o anúncio.
-- Cliques ruins: trocar o ângulo do banner antes de mexer no público.
-- Testar uma variável por vez.
+As metas são hipóteses de partida. Não mexer no público nem no orçamento nos primeiros 3 dias.
 
-## Links
-- Gerenciador de Anúncios: https://adsmanager.facebook.com
-- Eventos e Pixel: https://business.facebook.com/events_manager2
-- Faturamento: https://business.facebook.com/billing_hub
-- Criar banner: https://www.canva.com/create/facebook-ads/
-- Landing: https://agendamento.eneven.com.br/
+## Ideias para a próxima arte
+- Menos texto na imagem: título, um benefício, "30 dias grátis".
+- Trocar "evite duplicidade e cancelamentos" por "sem dois clientes no mesmo horário". O sistema impede reserva dupla, mas não impede cancelamento.
+- Versão 9:16 para stories e reels.
+- Testar uma foto real de profissional no salão.
