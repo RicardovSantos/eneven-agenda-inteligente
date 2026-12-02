@@ -82,7 +82,9 @@ Usamos conexão criptografada (HTTPS), senhas com criptografia forte, separaçã
 Você pode pedir confirmação de tratamento, acesso, correção, anonimização, portabilidade, exclusão e informações sobre compartilhamento, além de revogar consentimentos. Clientes de um estabelecimento devem, preferencialmente, falar com o próprio estabelecimento; também podem escrever para [LEGAL_CONTACT_EMAIL], que encaminharemos o pedido.
 
 ### 8. Cookies
-Usamos apenas cookies essenciais: o de sessão (para manter você conectado) e cookies temporários de segurança do login com Google. Não usamos cookies de publicidade.
+No painel e nas páginas de agendamento usamos apenas cookies essenciais: o de sessão (para manter você conectado) e cookies temporários de segurança do login com Google.
+
+Na página de divulgação (agendamento.eneven.com.br) usamos também o Pixel da Meta, que registra a visita e o clique para criar conta e usa cookies para medir o resultado dos nossos anúncios. A Meta pode tratar esses dados fora do Brasil e relacioná-los à sua conta nos serviços dela. Você pode recusar no aviso da própria página ou em "Preferências de cookies", no rodapé.
 
 ### 9. Contato
 Encarregado de dados (DPO): [LEGAL_OWNER_NAME] — [LEGAL_CONTACT_EMAIL].
