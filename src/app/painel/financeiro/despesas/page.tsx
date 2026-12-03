@@ -6,6 +6,7 @@ import { ExpensesScreen } from "@/components/finance/expenses-screen";
 import { parseMonthParam } from "@/lib/dashboard-view";
 import { localDateOf } from "@/server/agenda/time";
 import { listExpenses, monthRange } from "@/server/finance/expenses";
+import { keepMonth } from "@/lib/dashboard-view";
 import { getFinanceFlags } from "@/server/finance/settings";
 import { requirePanelRole } from "@/server/panel/roles";
 
@@ -13,9 +14,10 @@ export const metadata: Metadata = { title: "Despesas" };
 
 export default async function DespesasPage({ searchParams }: PageProps<"/painel/financeiro/despesas">) {
   const { session, timezone } = await requirePanelRole(["owner"]);
+  const mes = (await searchParams).mes;
   const db = await getDb();
   const flags = await getFinanceFlags(db, session.tenantId);
-  if (!flags.expensesEnabled) redirect(flags.commissionsEnabled ? "/painel/financeiro/comissoes" : "/painel/configuracoes/financeiro");
+  if (!flags.expensesEnabled) redirect(flags.commissionsEnabled ? `/painel/financeiro/comissoes${keepMonth(mes)}` : "/painel/configuracoes/financeiro");
 
   const today = localDateOf(new Date(), timezone);
   const month = parseMonthParam((await searchParams).mes, today.slice(0, 7));

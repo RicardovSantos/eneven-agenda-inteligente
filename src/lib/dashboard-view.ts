@@ -25,6 +25,11 @@ export function parseMonthParam(raw: string | string[] | undefined, fallback: st
   return typeof raw === "string" && MONTH.test(raw) ? raw : fallback;
 }
 
+/** Sufixo `?mes=...` para manter o mês escolhido num redirecionamento (vazio se o valor não for válido). */
+export function keepMonth(raw: string | string[] | undefined): string {
+  return typeof raw === "string" && MONTH.test(raw) ? `?mes=${raw}` : "";
+}
+
 export function shiftMonth(month: string, delta: number): string {
   const m = MONTH.exec(month);
   if (!m) throw new Error(`Mês inválido: ${month}`);

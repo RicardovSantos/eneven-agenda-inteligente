@@ -44,7 +44,7 @@ export function FinanceForm({ initial }: { initial: { payments: boolean; commiss
           <div className="flex min-w-0 flex-col">
             <span className="font-semibold">Comissão da equipe</span>
             <span className="text-[0.8125rem] leading-snug text-ink-muted">
-              Defina a porcentagem de cada profissional (e exceções por serviço) em Financeiro → Comissões (aba “Comissões”). A comissão de cada atendimento é calculada quando você marca “Atendido”; mudar a porcentagem depois vale só para os próximos. O fechamento do mês e os vales ficam na mesma tela.
+              Defina a porcentagem de cada profissional (e exceções por serviço) em Financeiro → aba Comissões. A comissão de cada atendimento é calculada quando você marca “Atendido”; mudar a porcentagem depois vale só para os próximos. O fechamento do mês e os vales ficam na mesma tela.
             </span>
           </div>
         </div>

@@ -26,7 +26,7 @@ function Row({ label, cents, strong, hint }: { label: string; cents: number; str
   );
 }
 
-export function SummaryScreen({ summary, commissionsEnabled }: { summary: FinanceSummary; commissionsEnabled: boolean }) {
+export function SummaryScreen({ summary, commissionsEnabled, paymentsEnabled }: { summary: FinanceSummary; commissionsEnabled: boolean; paymentsEnabled: boolean }) {
   const { current: c, previous: p } = summary;
   const empty = c.completedCount === 0 && c.expensesCents === 0;
   return (
@@ -37,13 +37,14 @@ export function SummaryScreen({ summary, commissionsEnabled }: { summary: Financ
         {empty ? <p role="status" className="m-0 rounded-field bg-primary-soft px-4 py-3 text-sm">Nada lançado neste mês ainda. Marque atendimentos como “Atendido” e registre as despesas para ver o resultado.</p> : null}
         <div className="flex flex-col">
           <Row label="Receita dos atendimentos" cents={c.revenueCents} hint={`${c.completedCount} atendimento${c.completedCount === 1 ? "" : "s"}`} />
-          {commissionsEnabled ? <Row label="Comissões" cents={0 - c.commissionCents} hint={c.uncalculatedCount > 0 ? `${c.uncalculatedCount} atendimento${c.uncalculatedCount === 1 ? "" : "s"} sem comissão calculada, fora desta conta` : undefined} /> : null}
+          {commissionsEnabled || c.commissionCents > 0 ? <Row label="Comissões" cents={0 - c.commissionCents} hint={c.uncalculatedCount > 0 ? `${c.uncalculatedCount} atendimento${c.uncalculatedCount === 1 ? "" : "s"} sem comissão calculada, fora desta conta` : undefined} /> : null}
           <Row label="Despesas" cents={0 - c.expensesCents} />
           <Row label="Resultado" cents={c.resultCents} strong />
         </div>
         <Delta now={c.resultCents} before={p.resultCents} />
       </section>
 
+      {paymentsEnabled || c.byMethod.some((m) => m.method !== null) ? (
       <section className={SECTION} aria-labelledby="methods">
         <h2 id="methods" className={H2}>Receita por forma de pagamento</h2>
         {c.byMethod.length === 0 ? (
@@ -58,6 +59,7 @@ export function SummaryScreen({ summary, commissionsEnabled }: { summary: Financ
           </ul>
         )}
       </section>
+      ) : null}
 
       <section className={SECTION} aria-labelledby="cats">
         <h2 id="cats" className={H2}>Despesas por categoria</h2>
