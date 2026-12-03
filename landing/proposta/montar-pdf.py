@@ -8,8 +8,8 @@ from reportlab.pdfgen import canvas
 pasta, saida = sys.argv[1], sys.argv[2]
 W, H = 594.96, 841.92
 nova = Image.open(os.path.join(os.path.dirname(__file__), "pagina-integracoes.png")).convert("RGB")
-nova = nova.resize((1654, 2339), Image.LANCZOS)
-nova_jpg = os.path.join(pasta, "nova.jpg"); nova.save(nova_jpg, quality=90, optimize=True, subsampling=0)
+nova = nova.resize((1240, 1754), Image.LANCZOS)
+nova_jpg = os.path.join(pasta, "nova.jpg"); nova.save(nova_jpg, quality=80, optimize=True)
 
 # ordem: 1-5 originais, página nova de integrações, depois "Com a cara do seu negócio" e "Planos"
 ordem = [f"o-{i}.jpg" for i in range(1, 6)] + ["nova.jpg", "o-6.jpg", "o-7.jpg"]
