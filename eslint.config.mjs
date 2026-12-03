@@ -13,6 +13,8 @@ const eslintConfig = defineConfig([
     "build/**",
     "dist/**",
     "next-env.d.ts",
+    // Scripts avulsos de material de divulgação (não fazem parte do app).
+    "landing/**",
   ]),
 ]);
 
