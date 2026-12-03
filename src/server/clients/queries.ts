@@ -64,7 +64,7 @@ function bookingAggregates(tx: TenantTx, tenantId: string, own: string | null, n
     .select({
       customerId: bookings.customerId,
       visits: sql<number>`count(*) filter (where ${bookings.status} = 'completed')`.mapWith(Number).as("visits"),
-      totalCents: sql<number>`coalesce(sum(${bookings.totalCents}) filter (where ${bookings.status} = 'completed'), 0)`
+      totalCents: sql<number>`coalesce(sum(coalesce(${bookings.chargedCents}, ${bookings.totalCents})) filter (where ${bookings.status} = 'completed'), 0)`
         .mapWith(Number)
         .as("total_cents"),
       noShows: sql<number>`count(*) filter (where ${bookings.status} = 'no_show')`.mapWith(Number).as("no_shows"),
@@ -232,7 +232,7 @@ export async function getClientProfile(
         bookingId: bookings.id,
         startsAt: bookings.startsAt,
         status: bookings.status,
-        totalCents: bookings.totalCents,
+        totalCents: sql<number>`coalesce(${bookings.chargedCents}, ${bookings.totalCents})`.mapWith(Number),
         professionalName: professionals.name,
       })
       .from(bookings)
@@ -366,7 +366,7 @@ export async function listTopClients(
 
   return withTenant(db, actor.tenantId, async (tx) => {
     const visits = sql<number>`count(*)`.mapWith(Number);
-    const total = sql<number>`coalesce(sum(${bookings.totalCents}), 0)`.mapWith(Number);
+    const total = sql<number>`coalesce(sum(coalesce(${bookings.chargedCents}, ${bookings.totalCents})), 0)`.mapWith(Number);
     const rows = await tx
       .select({
         id: customers.id,

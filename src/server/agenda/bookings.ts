@@ -12,6 +12,7 @@ import {
 import type { Db } from "@/db/types";
 import { hashToken } from "@/server/auth/session";
 import { isExclusionViolation } from "@/server/db-errors";
+import { commissionForBooking, readFinanceFlags, type PaymentMethod } from "@/server/finance/snapshot";
 import { withTenant } from "@/server/tenant-db";
 import { getAvailableSlots, pickProfessional, type AvailabilityInput } from "./availability";
 import { upsertCustomer, type CustomerInput } from "./customers";
@@ -395,12 +396,16 @@ export async function cancelBooking(
   if (!wasAwaitingDeposit) await tryEnqueueBookingEvent(db, tenantId, bookingId, "canceled", "canceled", now);
 }
 
+/** Valor cobrado e forma de pagamento informados ao marcar "Atendido" (só valem com módulo financeiro ligado). */
+export type CompletionInput = { chargedCents: number | null; paymentMethod: PaymentMethod | null };
+
 export async function setBookingStatus(
   db: Db,
   tenantId: string,
   bookingId: string,
   status: Exclude<BookingStatus, "canceled">,
   viaWhatsApp = false,
+  completion?: CompletionInput,
 ): Promise<void> {
   try {
     await withTenant(db, tenantId, async (tx) => {
@@ -408,9 +413,26 @@ export async function setBookingStatus(
       if (!TRANSITIONS[booking.status].includes(status)) {
         throw new BookingError("invalid_transition");
       }
+      const now = new Date();
+      let finance: Partial<typeof bookings.$inferInsert> = {};
+      if (status === "completed") {
+        const flags = await readFinanceFlags(tx, tenantId);
+        const trackPayment = flags.paymentsEnabled || flags.commissionsEnabled;
+        const charged = trackPayment ? (completion?.chargedCents ?? null) : null;
+        finance = {
+          completedAt: now,
+          chargedCents: charged,
+          paymentMethod: trackPayment ? (completion?.paymentMethod ?? null) : null,
+          commissionCents: flags.commissionsEnabled ? await commissionForBooking(tx, tenantId, booking, charged) : null,
+        };
+      } else if (booking.status === "completed") {
+        // Desfazer "Atendido": limpa a cobrança e a comissão, mas só se ainda não foi paga num fechamento.
+        if (booking.commissionClosingId) throw new BookingError("commission_closed");
+        finance = { completedAt: null, chargedCents: null, paymentMethod: null, commissionCents: null };
+      }
       await tx
         .update(bookings)
-        .set({ status, updatedAt: new Date(), ...(status === "confirmed" ? { confirmedViaWhatsappAt: viaWhatsApp ? new Date() : null } : status === "scheduled" ? { confirmedViaWhatsappAt: null } : {}) })
+        .set({ status, updatedAt: now, ...finance, ...(status === "confirmed" ? { confirmedViaWhatsappAt: viaWhatsApp ? now : null } : status === "scheduled" ? { confirmedViaWhatsappAt: null } : {}) })
         .where(and(eq(bookings.tenantId, tenantId), eq(bookings.id, bookingId)));
     });
   } catch (error) {

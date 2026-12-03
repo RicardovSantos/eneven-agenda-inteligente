@@ -26,6 +26,7 @@ import { isTenantActive } from "@/server/tenants/release";
 import { getAvailableDates, getAvailableSlots } from "./availability";
 import {
   PANEL_RULES,
+  type CompletionInput,
   cancelBooking,
   createBooking,
   rescheduleBooking,
@@ -115,9 +116,14 @@ export async function confirmBooking(db: Db, actor: PanelActor, bookingId: strin
   await setBookingStatus(db, actor.tenantId, bookingId, "confirmed");
 }
 
-export async function completeBooking(db: Db, actor: PanelActor, bookingId: string): Promise<void> {
+export async function completeBooking(
+  db: Db,
+  actor: PanelActor,
+  bookingId: string,
+  completion?: CompletionInput,
+): Promise<void> {
   await loadOwned(db, actor, bookingId);
-  await setBookingStatus(db, actor.tenantId, bookingId, "completed");
+  await setBookingStatus(db, actor.tenantId, bookingId, "completed", false, completion);
 }
 
 export async function noShowBooking(db: Db, actor: PanelActor, bookingId: string): Promise<void> {
