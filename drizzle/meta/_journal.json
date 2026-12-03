@@ -302,6 +302,13 @@
       "when": 1796322725992,
       "tag": "0042_financeiro_comissoes",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796326690996,
+      "tag": "0043_despesas_resumo",
+      "breakpoints": true
     }
   ]
 }

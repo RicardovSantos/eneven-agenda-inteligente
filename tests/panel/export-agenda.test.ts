@@ -72,3 +72,17 @@ it("a exportação inclui valor cobrado, comissões, fechamentos e vales do sal�
   expect(data.commissionClosings).toEqual([expect.objectContaining({ id: closing.id, netCents: 1800 })]);
   expect(data.commissionAdvances).toHaveLength(1);
 });
+
+it("a exportação inclui as despesas do salão (e só dele)", async () => {
+  const { expenses } = await import("@/db/schema");
+  const db = await createTestDb(); state.db = db;
+  const a = await seedTenant(db); const b = await seedTenant(db);
+  const [owner] = await db.insert(users).values({ name: "Dona", email: "dona-desp@example.com" }).returning();
+  await db.insert(memberships).values({ userId: owner.id, tenantId: a.id, role: "owner" });
+  await db.insert(expenses).values({ tenantId: a.id, description: "Aluguel da sala", category: "rent", amountCents: 150000, expenseDate: "2030-01-05" });
+  await db.insert(expenses).values({ tenantId: b.id, description: "Despesa de outro salão", category: "other", amountCents: 100, expenseDate: "2030-01-05" });
+  const data = await exportTenantAgenda(db, { userId: owner.id, tenantId: a.id });
+  expect(data.version).toBe(5);
+  expect(data.expenses).toEqual([expect.objectContaining({ description: "Aluguel da sala", category: "rent", amountCents: 150000, date: "2030-01-05" })]);
+  expect(JSON.stringify(data)).not.toContain("Despesa de outro salão");
+});

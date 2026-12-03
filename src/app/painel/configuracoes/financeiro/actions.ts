@@ -17,6 +17,7 @@ export async function saveFinanceSettingsAction(_previous: FinanceFormState, for
     await saveFinanceFlags(await getDb(), session.tenantId, {
       paymentsEnabled: form.get("payments") === "true",
       commissionsEnabled: form.get("commissions") === "true",
+      expensesEnabled: form.get("expenses") === "true",
     });
     // Muda o menu (item Financeiro), a folha do "Atendido" e a tela da equipe.
     revalidatePath("/painel", "layout");

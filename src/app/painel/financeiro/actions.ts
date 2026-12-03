@@ -12,6 +12,7 @@ import {
   FinanceError,
   type FinanceActor,
 } from "@/server/finance/closings";
+import { createExpense, deleteExpense, updateExpense, type ExpenseInput } from "@/server/finance/expenses";
 import { saveCommissionRule } from "@/server/finance/rules";
 import { requireOwner } from "@/server/settings/access";
 import { SettingsError } from "@/server/settings/errors";
@@ -32,7 +33,7 @@ async function owner(): Promise<FinanceActor> {
 async function run(label: string, message: string, work: (actor: FinanceActor) => Promise<unknown>): Promise<FinanceActionResult> {
   try {
     await work(await owner());
-    revalidatePath("/painel/financeiro");
+    revalidatePath("/painel/financeiro", "layout");
     return { ok: true, message };
   } catch (error) {
     if (error instanceof FinanceError || error instanceof SettingsError) return { ok: false, error: error.message };
@@ -57,7 +58,7 @@ export async function calculatePeriodAction(period: { from: string; to: string }
   try {
     const actor = await owner();
     const n = await calculatePeriod(await getDb(), actor, { from: day.parse(period.from), to: day.parse(period.to) });
-    revalidatePath("/painel/financeiro");
+    revalidatePath("/painel/financeiro", "layout");
     return { ok: true, message: n === 0 ? "Nenhum atendimento pendente de cálculo." : `${n} atendimento${n === 1 ? "" : "s"} calculado${n === 1 ? "" : "s"}.` } as const;
   } catch (error) {
     if (error instanceof FinanceError || error instanceof SettingsError) return { ok: false, error: error.message } as const;
@@ -95,4 +96,32 @@ export async function createAdvanceAction(input: { professionalId: string; amoun
 
 export async function deleteAdvanceAction(advanceId: string) {
   return run("apagar vale", "Vale apagado.", async (actor) => deleteAdvance(await getDb(), actor, uuid.parse(advanceId)));
+}
+
+const expenseSchema = z.object({
+  description: z.string().max(200),
+  category: z.string().max(40),
+  amountCents: z.number().int(),
+  date: day,
+  note: z.string().max(300).nullable(),
+});
+
+export async function saveExpenseAction(input: { id: string | null } & ExpenseInput) {
+  const parsed = expenseSchema.safeParse(input);
+  if (!parsed.success || (input.id !== null && !uuid.safeParse(input.id).success)) {
+    return { ok: false, error: "Dados inválidos. Confira os campos." } as const;
+  }
+  return run("salvar despesa", input.id ? "Despesa atualizada." : "Despesa registrada.", async (actor) => {
+    const db = await getDb();
+    if (input.id) await updateExpense(db, actor, input.id, parsed.data);
+    else await createExpense(db, actor, parsed.data);
+  });
+}
+
+export async function deleteExpenseAction(id: string) {
+  const parsed = uuid.safeParse(id);
+  if (!parsed.success) return { ok: false, error: "Despesa não encontrada." } as const;
+  return run("apagar despesa", "Despesa apagada.", async (actor) => {
+    await deleteExpense(await getDb(), actor, parsed.data);
+  });
 }

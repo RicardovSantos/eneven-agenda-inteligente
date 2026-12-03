@@ -21,7 +21,7 @@ test("comissão: liga o módulo, define a porcentagem, atende com valor cobrado 
   await expect(page.getByText("Alterações salvas").first()).toBeVisible();
 
   // Aparece o item Financeiro; define 40% para o profissional.
-  await open(page, `/painel/financeiro?mes=${day.slice(0, 7)}`);
+  await open(page, `/painel/financeiro/comissoes?mes=${day.slice(0, 7)}`);
   await expect(page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Financeiro" })).toBeVisible();
   const card = page.locator("form").filter({ has: page.getByLabel(/comissão \(%\)/) }).first();
   await card.getByLabel(/comissão \(%\)/).fill("40");
@@ -40,7 +40,7 @@ test("comissão: liga o módulo, define a porcentagem, atende com valor cobrado 
   await expect(page.getByText("Marcado como atendido").first()).toBeVisible();
 
   // 40% de R$ 100,00 = R$ 40,00 a pagar; fecha e marca como pago.
-  await open(page, `/painel/financeiro?mes=${day.slice(0, 7)}`);
+  await open(page, `/painel/financeiro/comissoes?mes=${day.slice(0, 7)}`);
   await expect(page.getByText("A pagar: R$ 40,00")).toBeVisible();
   await page.getByRole("button", { name: "Fechar e marcar como pago" }).click();
   const close = page.getByRole("dialog", { name: /Fechar comissão/ });

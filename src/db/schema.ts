@@ -1200,6 +1200,8 @@ export const financeSettings = pgTable("finance_settings", {
     .references(() => tenants.id, { onDelete: "cascade" }),
   paymentsEnabled: boolean("payments_enabled").notNull().default(false),
   commissionsEnabled: boolean("commissions_enabled").notNull().default(false),
+  /** Despesas do salão e resumo financeiro mensal. */
+  expensesEnabled: boolean("expenses_enabled").notNull().default(false),
   updatedAt: timestamptz("updated_at").notNull().defaultNow(),
 });
 
@@ -1265,5 +1267,34 @@ export const commissionAdvances = pgTable(
     }).onDelete("set null"),
     index("commission_advances_tenant_prof_idx").on(t.tenantId, t.professionalId),
     check("commission_advances_amount_check", sql`${t.amountCents} > 0`),
+  ],
+);
+
+
+/** Categorias fixas das despesas (v1). */
+export const EXPENSE_CATEGORIES = ["rent", "utilities", "supplies", "marketing", "taxes", "payroll", "other"] as const;
+
+/** Despesa lançada pelo proprietário. Sem anexos (evita disco e backup). */
+export const expenses = pgTable(
+  "expenses",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: tenantIdColumn(),
+    description: text("description").notNull(),
+    /** rent | utilities | supplies | marketing | taxes | payroll | other */
+    category: text("category").notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    /** Dia local do salão. */
+    expenseDate: date("expense_date").notNull(),
+    note: text("note"),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+    updatedAt: timestamptz("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("expenses_tenant_date_idx").on(t.tenantId, t.expenseDate),
+    check("expenses_amount_check", sql`${t.amountCents} > 0`),
+    check("expenses_category_check", sql`${t.category} in ('rent', 'utilities', 'supplies', 'marketing', 'taxes', 'payroll', 'other')`),
+    check("expenses_description_check", sql`length(btrim(${t.description})) between 1 and 120`),
   ],
 );

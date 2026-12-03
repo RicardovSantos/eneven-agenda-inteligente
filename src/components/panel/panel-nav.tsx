@@ -15,6 +15,7 @@ function isActive(pathname: string, href: string) {
   }
   // "Clientes" fica ativo também na ficha (/painel/clientes/{id}).
   if (href === "/painel/clientes") return pathname === href || pathname.startsWith(`${href}/`);
+  if (href === "/painel/financeiro") return pathname === href || pathname.startsWith(`${href}/`);
   if (href === "/admin") return pathname === href || pathname.startsWith(`${href}/`);
   return pathname === href;
 }
