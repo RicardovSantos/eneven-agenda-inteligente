@@ -4,6 +4,7 @@ import {
   boolean,
   check,
   customType,
+  date,
   foreignKey,
   index,
   integer,
@@ -324,11 +325,14 @@ export const professionals = pgTable(
     }),
     /** Removido da equipe: some das telas, mas o histórico de agendamentos continua. */
     archivedAt: timestamptz("archived_at"),
+    /** Comissão padrão em % (0–100); nulo = sem comissão. Só vale com o módulo de comissões ligado. */
+    commissionPercent: smallint("commission_percent"),
     createdAt: timestamptz("created_at").notNull().defaultNow(),
   },
   (t) => [
     index("professionals_tenant_id_idx").on(t.tenantId),
     unique("professionals_tenant_id_id_unique").on(t.tenantId, t.id),
+    check("professionals_commission_check", sql`${t.commissionPercent} is null or ${t.commissionPercent} between 0 and 100`),
   ],
 );
 
@@ -431,9 +435,12 @@ export const professionalServices = pgTable(
     tenantId: tenantIdColumn(),
     professionalId: uuid("professional_id").notNull(),
     serviceId: uuid("service_id").notNull(),
+    /** Exceção de comissão (%) para este serviço; vence a do profissional. Nulo = usa a do profissional. */
+    commissionPercent: smallint("commission_percent"),
   },
   (t) => [
     primaryKey({ columns: [t.professionalId, t.serviceId] }),
+    check("professional_services_commission_check", sql`${t.commissionPercent} is null or ${t.commissionPercent} between 0 and 100`),
     foreignKey({
       name: "professional_services_professional_fk",
       columns: [t.tenantId, t.professionalId],
@@ -519,6 +526,16 @@ export const bookings = pgTable(
     status: bookingStatus("status").notNull().default("scheduled"),
     source: bookingSource("source").notNull(),
     totalCents: integer("total_cents").notNull(),
+    /** Valor realmente cobrado ao marcar "Atendido" (nulo = vale `total_cents`). */
+    chargedCents: integer("charged_cents"),
+    /** cash | pix | debit | credit | other (nulo = não informado). */
+    paymentMethod: text("payment_method"),
+    /** Quando foi marcado como atendido. */
+    completedAt: timestamptz("completed_at"),
+    /** Comissão do profissional calculada ao marcar "Atendido" (foto do momento). Nulo = não calculada. */
+    commissionCents: integer("commission_cents"),
+    /** Fechamento de comissão que já pagou esta reserva (uma reserva entra em um só). */
+    commissionClosingId: uuid("commission_closing_id"),
     /** Hash do token do link de gerenciamento enviado ao cliente. */
     manageTokenHash: text("manage_token_hash"),
     notes: text("notes"),
@@ -543,6 +560,11 @@ export const bookings = pgTable(
       foreignColumns: [customers.tenantId, customers.id],
     }).onDelete("restrict"),
     unique("bookings_tenant_id_id_unique").on(t.tenantId, t.id),
+    foreignKey({
+      name: "bookings_commission_closing_fk",
+      columns: [t.tenantId, t.commissionClosingId],
+      foreignColumns: [commissionClosings.tenantId, commissionClosings.id],
+    }).onDelete("restrict"),
     unique("bookings_manage_token_hash_unique").on(t.manageTokenHash),
     index("bookings_tenant_starts_idx").on(t.tenantId, t.startsAt),
     index("bookings_professional_starts_idx").on(t.professionalId, t.startsAt),
@@ -551,6 +573,9 @@ export const bookings = pgTable(
       "bookings_interval_order",
       sql`${t.startsAt} < ${t.endsAt} and ${t.endsAt} <= ${t.blockedUntil}`,
     ),
+    check("bookings_charged_check", sql`${t.chargedCents} is null or ${t.chargedCents} >= 0`),
+    check("bookings_commission_check", sql`${t.commissionCents} is null or ${t.commissionCents} >= 0`),
+    check("bookings_payment_method_check", sql`${t.paymentMethod} is null or ${t.paymentMethod} in ('cash', 'pix', 'debit', 'credit', 'other')`),
   ],
 );
 
@@ -1162,3 +1187,83 @@ export const bookingDeposits = pgTable("booking_deposits", {
   check("booking_deposits_status_check", sql`${t.status} in ('pending', 'approved', 'expired', 'canceled', 'paid_after_cancel')`),
   check("booking_deposits_amount_check", sql`${t.amountCents} >= 100`),
 ]);
+
+
+/**
+ * Módulos financeiros por estabelecimento (uma linha por salão). Tudo nasce desligado: quem não usa continua
+ * marcando "Atendido" com um toque. `payments_enabled` pede valor cobrado e forma de pagamento ao atender;
+ * `commissions_enabled` também calcula a comissão (e implica pedir o valor).
+ */
+export const financeSettings = pgTable("finance_settings", {
+  tenantId: uuid("tenant_id")
+    .primaryKey()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  paymentsEnabled: boolean("payments_enabled").notNull().default(false),
+  commissionsEnabled: boolean("commissions_enabled").notNull().default(false),
+  updatedAt: timestamptz("updated_at").notNull().defaultNow(),
+});
+
+/** Fechamento de comissão de um profissional num período: as reservas incluídas apontam para ele. */
+export const commissionClosings = pgTable(
+  "commission_closings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: tenantIdColumn(),
+    professionalId: uuid("professional_id").notNull(),
+    /** Dias locais do salão, inclusive nas duas pontas. */
+    periodStart: date("period_start").notNull(),
+    periodEnd: date("period_end").notNull(),
+    bookingsCount: integer("bookings_count").notNull(),
+    grossCents: integer("gross_cents").notNull(),
+    commissionCents: integer("commission_cents").notNull(),
+    advancesCents: integer("advances_cents").notNull().default(0),
+    netCents: integer("net_cents").notNull(),
+    paidAt: timestamptz("paid_at").notNull().defaultNow(),
+    paidMethod: text("paid_method"),
+    note: text("note"),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: "commission_closings_professional_fk",
+      columns: [t.tenantId, t.professionalId],
+      foreignColumns: [professionals.tenantId, professionals.id],
+    }).onDelete("restrict"),
+    unique("commission_closings_tenant_id_id_unique").on(t.tenantId, t.id),
+    index("commission_closings_tenant_period_idx").on(t.tenantId, t.periodEnd),
+    check("commission_closings_period_check", sql`${t.periodStart} <= ${t.periodEnd}`),
+    check("commission_closings_amounts_check", sql`${t.grossCents} >= 0 and ${t.commissionCents} >= 0 and ${t.advancesCents} >= 0`),
+  ],
+);
+
+/** Vale (adiantamento) dado ao profissional; entra no fechamento seguinte como desconto. */
+export const commissionAdvances = pgTable(
+  "commission_advances",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: tenantIdColumn(),
+    professionalId: uuid("professional_id").notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    date: date("date").notNull(),
+    note: text("note"),
+    /** Preenchido quando o vale é descontado num fechamento. */
+    closingId: uuid("closing_id"),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: "commission_advances_professional_fk",
+      columns: [t.tenantId, t.professionalId],
+      foreignColumns: [professionals.tenantId, professionals.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "commission_advances_closing_fk",
+      columns: [t.tenantId, t.closingId],
+      foreignColumns: [commissionClosings.tenantId, commissionClosings.id],
+    }).onDelete("set null"),
+    index("commission_advances_tenant_prof_idx").on(t.tenantId, t.professionalId),
+    check("commission_advances_amount_check", sql`${t.amountCents} > 0`),
+  ],
+);
