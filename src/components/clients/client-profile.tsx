@@ -196,6 +196,10 @@ export function ClientProfile({
             <span className="text-ink-muted">E-mail</span>
             <span className="min-w-0 break-all text-right font-semibold">{profile.email ?? "—"}</span>
           </span>
+          <span className="flex justify-between gap-3">
+            <span className="text-ink-muted">Aniversário</span>
+            <span className="font-semibold tabular-nums">{profile.birthday ?? "—"}</span>
+          </span>
           {canEdit ? (
             <button
               type="button"
@@ -267,6 +271,8 @@ export function ClientProfile({
             phone: profile.phone,
             email: profile.email ?? "",
             notes: profile.notes,
+            birthDay: profile.birthDay,
+            birthMonth: profile.birthMonth,
           }}
         />
       ) : null}

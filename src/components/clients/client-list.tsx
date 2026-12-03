@@ -10,6 +10,7 @@ import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { ClientFilters } from "./client-filters";
 import { ClientFormDialog } from "./client-form-dialog";
+import { ClientsTabs } from "./clients-tabs";
 import { clientsHref, type ClientFilterParam, type ClientRow } from "./view";
 
 export type ClientListProps = {
@@ -29,6 +30,8 @@ export type ClientListProps = {
   publicUrl: string | null;
   /** Texto de apoio abaixo do título. */
   hint: string;
+  /** Abas Aniversariantes e Melhores clientes (não aparecem para o profissional). */
+  showTabs: boolean;
 };
 
 /** Lista de clientes: tabela no computador, lista de linhas no celular. */
@@ -43,6 +46,7 @@ export function ClientList({
   moreHref,
   publicUrl,
   hint,
+  showTabs,
 }: ClientListProps) {
   const router = useRouter();
   const toast = useToast();
@@ -77,6 +81,7 @@ export function ClientList({
             </Button>
           ) : null}
         </div>
+        {showTabs ? <ClientsTabs active="todos" /> : null}
         <ClientFilters query={query} filter={filter} selectedId={selectedId} />
       </div>
 

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getDb } from "@/db/client";
+import { BirthdaysCard } from "@/components/dashboard/birthdays-card";
 import { DayBars } from "@/components/dashboard/day-bars";
 import { MonthSwitcher } from "@/components/dashboard/month-switcher";
 import { PendingReview, type PendingItem } from "@/components/dashboard/pending-review";
@@ -10,6 +11,7 @@ import { PUBLIC_HOST } from "@/lib/brand";
 import { parseMonthParam } from "@/lib/dashboard-view";
 import { formatShortDate, formatTime } from "@/lib/dates";
 import { localDateOf } from "@/server/agenda/time";
+import { listBirthdays } from "@/server/clients";
 import { getDashboard, listPendingOutcomes } from "@/server/dashboard";
 import { requirePanelRole } from "@/server/panel/roles";
 import { isTenantReleased } from "@/server/tenants/release";
@@ -31,10 +33,11 @@ export default async function VisaoGeralPage({ searchParams }: PageProps<"/paine
   const db = await getDb();
   const first = `${today.slice(0, 7)}-01`;
   const next = `${addDaysToDate(`${first.slice(0, 7)}-28`, 4).slice(0, 7)}-01`;
-  const [dashboard, pending, quota, confirmations] = await Promise.all([
+  const [dashboard, pending, quota, birthdays, confirmations] = await Promise.all([
     getDashboard(db, { tenantId: session.tenantId, month, timezone, now }),
     listPendingOutcomes(db, session.tenantId, now),
     checkTenantQuota(db, session.tenantId, now),
+    listBirthdays(db, { tenantId: session.tenantId, userId: session.userId, role: "owner" }, { window: "week", now }),
     withTenant(db, session.tenantId, async (tx) => {
       const [row] = await tx.select({ reminders: countDistinct(whatsappMessages.bookingId), confirmed: countDistinct(bookings.id) }).from(whatsappMessages)
         .leftJoin(bookings, and(eq(bookings.id, whatsappMessages.bookingId), eq(bookings.tenantId, whatsappMessages.tenantId), isNotNull(bookings.confirmedViaWhatsappAt), gte(bookings.confirmedViaWhatsappAt, zonedInstant(first, 0, timezone)), lt(bookings.confirmedViaWhatsappAt, zonedInstant(next, 0, timezone))))
@@ -70,6 +73,7 @@ export default async function VisaoGeralPage({ searchParams }: PageProps<"/paine
       </header>
 
       <PendingReview items={items} />
+      <BirthdaysCard items={birthdays.items} />
       <StatTiles data={dashboard} />
       <section className="rounded-card border border-line bg-surface p-5"><h2 className="font-semibold">Mensagens WhatsApp</h2><p>{quota.used} de {quota.total} mensagens usadas neste mês.</p>{!quota.allowed ? <p className="text-danger">Franquia esgotada. Use o WhatsApp manual para lembrar seus clientes.</p> : null}</section>
       <p className="text-sm text-ink-muted">Confirmações pelo WhatsApp entre atendimentos lembrados neste mês: {confirmations.reminders ? `${Math.round(confirmations.confirmed / confirmations.reminders * 100)}% (${confirmations.confirmed}/${confirmations.reminders})` : "sem lembretes enviados"}.</p>
