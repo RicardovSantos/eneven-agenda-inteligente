@@ -19,6 +19,22 @@ export function isExclusionViolation(error: unknown): boolean {
 }
 
 /**
+ * Deadlock (SQLSTATE 40P01): com várias reservas disputando o mesmo horário ao mesmo tempo, o Postgres
+ * pode derrubar uma das transações em vez de recusá-la pela trava de exclusão. Nada foi gravado.
+ */
+export function isDeadlock(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < 4 && current && typeof current === "object"; depth++) {
+    if ((current as PgErrorShape).code === "40P01") return true;
+    current = (current as PgErrorShape).cause;
+  }
+  return false;
+}
+
+/** Disputa por um horário: violação da trava de dupla reserva ou deadlock entre reservas simultâneas. */
+export const isSlotConflict = (error: unknown): boolean => isExclusionViolation(error) || isDeadlock(error);
+
+/**
  * O Drizzle embrulha o erro do driver (`error.cause`). Detecta violação de
  * unicidade (23505) de uma constraint específica, tanto com postgres-js
  * (`constraint_name`) quanto com PGlite/pg (`constraint`).

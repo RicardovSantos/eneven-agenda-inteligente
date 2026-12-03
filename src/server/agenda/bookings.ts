@@ -11,7 +11,7 @@ import {
 } from "@/db/schema";
 import type { Db } from "@/db/types";
 import { hashToken } from "@/server/auth/session";
-import { isExclusionViolation } from "@/server/db-errors";
+import { isSlotConflict } from "@/server/db-errors";
 import { commissionForBooking, readFinanceFlags, type PaymentMethod } from "@/server/finance/snapshot";
 import { withTenant } from "@/server/tenant-db";
 import { getAvailableSlots, pickProfessional, type AvailabilityInput } from "./availability";
@@ -234,7 +234,7 @@ export async function createBooking(
     return result;
   } catch (error) {
     // Corrida: outra transação reservou entre a checagem e o INSERT.
-    if (isExclusionViolation(error)) throw new BookingError("slot_taken");
+    if (isSlotConflict(error)) throw new BookingError("slot_taken");
     throw error;
   }
 }
@@ -360,7 +360,7 @@ export async function rescheduleBooking(
     });
     await tryEnqueueBookingEvent(db, tenantId, bookingId, "rescheduled", `${now.toISOString()}:${newStartsAt.toISOString()}`, now);
   } catch (error) {
-    if (isExclusionViolation(error)) throw new BookingError("slot_taken");
+    if (isSlotConflict(error)) throw new BookingError("slot_taken");
     throw error;
   }
 }
@@ -437,7 +437,7 @@ export async function setBookingStatus(
     });
   } catch (error) {
     // Desfazer concluído/falta reativa o horário, que pode ter sido ocupado.
-    if (isExclusionViolation(error)) throw new BookingError("slot_taken");
+    if (isSlotConflict(error)) throw new BookingError("slot_taken");
     throw error;
   }
 }
