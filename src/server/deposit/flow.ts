@@ -2,7 +2,7 @@ import { and, asc, eq, isNull, lte, or } from "drizzle-orm";
 import { bookingDeposits, bookings, customers, depositAccounts, tenants } from "@/db/schema";
 import type { Db } from "@/db/types";
 import type { CreateBookingInput } from "@/server/agenda/bookings";
-import { isExclusionViolation } from "@/server/db-errors";
+import { isSlotConflict } from "@/server/db-errors";
 import { enqueueTestPushEvent } from "@/server/push/events";
 import { withTenant } from "@/server/tenant-db";
 import { tryEnqueueBookingEvent } from "@/server/whatsapp/booking-events";
@@ -178,7 +178,7 @@ export async function applyDepositPayment(db: Db, depositId: string, payment: Me
         await enqueueTestPushEvent(tx, deposit.tenantId, booking.id, "booking_created", "created", now);
         return "reactivated" as const;
       } catch (error) {
-        if (!isExclusionViolation(error)) throw error;
+        if (!isSlotConflict(error)) throw error;
       }
     }
     await tx.update(bookingDeposits).set({ status: "paid_after_cancel", ...paid }).where(eq(bookingDeposits.id, locked.id));
