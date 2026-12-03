@@ -1,5 +1,5 @@
 {
-  "id": "66c57a93-34a4-4f2d-88a8-4d6d0365ae65",
+  "id": "d6bf808a-3152-4b54-91ee-e4d18fbfb8ef",
   "prevId": "344b2387-037e-47b7-b566-04e6f70e9d04",
   "version": "7",
   "dialect": "postgresql",
@@ -2006,7 +2006,7 @@
       "checkConstraints": {
         "customers_birthday_check": {
           "name": "customers_birthday_check",
-          "value": "(\"customers\".\"birth_day\" is null and \"customers\".\"birth_month\" is null) or (\"customers\".\"birth_day\" between 1 and 31 and \"customers\".\"birth_month\" between 1 and 12)"
+          "value": "(\"customers\".\"birth_day\" is null and \"customers\".\"birth_month\" is null) or (\"customers\".\"birth_day\" is not null and \"customers\".\"birth_month\" is not null and \"customers\".\"birth_day\" between 1 and 31 and \"customers\".\"birth_month\" between 1 and 12)"
         }
       },
       "isRLSEnabled": false

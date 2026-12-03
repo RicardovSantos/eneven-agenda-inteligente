@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { bookAction, getDatesAction, getSlotsAction } from "@/app/[slug]/actions";
 import { FormAlert } from "@/components/auth/form-alert";
 import { TextField } from "@/components/auth/text-field";
+import { BirthdayFields } from "@/components/clients/birthday-fields";
 import { ProgressThread } from "@/components/brand/progress-thread";
 import { ThemeToggle } from "@/components/brand/theme-toggle";
 import { formatLongDate } from "@/lib/dates";
@@ -56,7 +57,7 @@ type Step = 0 | 1 | 2 | 3;
 const STEPS = ["Serviço", "Profissional", "Horário", "Seus dados"];
 const CONSENT_MESSAGE = "Marque a caixa para concordar com o uso dos seus dados.";
 
-type Form = { name: string; phone: string; email: string; consent: boolean };
+type Form = { name: string; phone: string; email: string; birthDay: string; birthMonth: string; consent: boolean };
 
 /**
  * Fluxo de agendamento da página pública (passos 1 a 4 e confirmação), todo no
@@ -95,7 +96,7 @@ export function BookingFlow({
   const [slot, setSlot] = useState<PickedSlot | null>(null);
   const [slotError, setSlotError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
-  const [form, setForm] = useState<Form>({ name: "", phone: "", email: "", consent: false });
+  const [form, setForm] = useState<Form>({ name: "", phone: "", email: "", birthDay: "", birthMonth: "", consent: false });
   // `true` quando nome e WhatsApp vieram do último agendamento feito neste aparelho.
   const [remembered, setRemembered] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -193,7 +194,7 @@ export function BookingFlow({
 
   function forgetCustomer() {
     clearSavedCustomer();
-    setForm((current) => ({ ...current, name: "", phone: "", email: "" }));
+    setForm((current) => ({ ...current, name: "", phone: "", email: "", birthDay: "", birthMonth: "" }));
     setRemembered(false);
   }
 
@@ -251,6 +252,8 @@ export function BookingFlow({
         name,
         phone: form.phone,
         email: form.email.trim(),
+        birthDay: form.birthDay ? Number(form.birthDay) : null,
+        birthMonth: form.birthMonth ? Number(form.birthMonth) : null,
         consent: form.consent,
       });
       if (result.ok) {
@@ -675,6 +678,15 @@ export function BookingFlow({
               value={form.email}
               onChange={(e) => setForm({ ...form, email: e.target.value })}
               error={fieldErrors.email}
+            />
+            <BirthdayFields
+              idPrefix="birthday"
+              day={form.birthDay}
+              month={form.birthMonth}
+              onDayChange={(birthDay) => setForm({ ...form, birthDay })}
+              onMonthChange={(birthMonth) => setForm({ ...form, birthMonth })}
+              error={fieldErrors.birthday}
+              hint="Só dia e mês, para o estabelecimento te dar os parabéns."
             />
 
             <div className="flex flex-col gap-1.5">

@@ -491,7 +491,7 @@ export const customers = pgTable(
   (t) => [
     check(
       "customers_birthday_check",
-      sql`(${t.birthDay} is null and ${t.birthMonth} is null) or (${t.birthDay} between 1 and 31 and ${t.birthMonth} between 1 and 12)`,
+      sql`(${t.birthDay} is null and ${t.birthMonth} is null) or (${t.birthDay} is not null and ${t.birthMonth} is not null and ${t.birthDay} between 1 and 31 and ${t.birthMonth} between 1 and 12)`,
     ),
     unique("customers_tenant_phone_unique").on(t.tenantId, t.phone),
     unique("customers_tenant_id_id_unique").on(t.tenantId, t.id),

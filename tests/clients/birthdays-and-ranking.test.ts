@@ -85,6 +85,19 @@ describe("aniversário no cadastro", () => {
     }
   });
 
+  it("o banco recusa dia sem mês, mês sem dia e valores fora do calendário", async () => {
+    for (const birth of [
+      { birthDay: 10, birthMonth: null },
+      { birthDay: null, birthMonth: 5 },
+      { birthDay: 32, birthMonth: 1 },
+      { birthDay: 1, birthMonth: 13 },
+    ]) {
+      await expect(
+        db.insert(customers).values({ tenantId: a.tenantId, name: "X", phone: "5511900000555", ...birth }),
+      ).rejects.toThrow();
+    }
+  });
+
   it("a ficha do cliente traz o aniversário", async () => {
     const c = await addCustomer("Bia", "5511955550000", [1, 12]);
     const profile = await getClientProfile(db, owner, c.id, { now: NOW });

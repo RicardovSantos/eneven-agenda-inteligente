@@ -1,3 +1,3 @@
 ALTER TABLE "customers" ADD COLUMN "birth_day" smallint;--> statement-breakpoint
 ALTER TABLE "customers" ADD COLUMN "birth_month" smallint;--> statement-breakpoint
-ALTER TABLE "customers" ADD CONSTRAINT "customers_birthday_check" CHECK (("customers"."birth_day" is null and "customers"."birth_month" is null) or ("customers"."birth_day" between 1 and 31 and "customers"."birth_month" between 1 and 12));
+ALTER TABLE "customers" ADD CONSTRAINT "customers_birthday_check" CHECK (("customers"."birth_day" is null and "customers"."birth_month" is null) or ("customers"."birth_day" is not null and "customers"."birth_month" is not null and "customers"."birth_day" between 1 and 31 and "customers"."birth_month" between 1 and 12));

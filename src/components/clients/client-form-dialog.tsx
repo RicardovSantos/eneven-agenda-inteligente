@@ -13,7 +13,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
 import { formatBrazilPhone } from "@/lib/phone";
-import { MONTHS, clientsHref } from "./view";
+import { BirthdayFields } from "./birthday-fields";
+import { clientsHref } from "./view";
 
 export type ClientFormValues = {
   name: string;
@@ -30,9 +31,6 @@ type Props = {
   /** Sem `client`, cria um cliente novo; com ele, edita. */
   client?: { id: string } & ClientFormValues;
 };
-
-const SELECT =
-  "h-12 min-w-0 flex-1 rounded-field border border-input bg-surface px-3 text-base text-foreground outline-none focus-visible:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-invalid:border-danger";
 
 /** Novo cliente / Editar dados (docs/design/telas/plano-3.md): 480px, tela cheia no celular. */
 export function ClientFormDialog({ open, onClose, client }: Props) {
@@ -162,42 +160,14 @@ function ClientForm({ client, onClose }: Pick<Props, "client" | "onClose">) {
         <FieldError id="client-email-error">{errors.email}</FieldError>
       </label>
 
-      <fieldset className="flex flex-col gap-1.5">
-        <legend className="mb-1.5 text-sm font-semibold">
-          Aniversário <span className="font-normal text-ink-muted">(opcional)</span>
-        </legend>
-        <div className="flex gap-3">
-          <select
-            aria-label="Dia do aniversário"
-            value={birthDay}
-            onChange={(e) => setBirthDay(e.target.value)}
-            aria-invalid={errors.birthday ? true : undefined}
-            className={SELECT}
-          >
-            <option value="">Dia</option>
-            {Array.from({ length: 31 }, (_, i) => (
-              <option key={i + 1} value={i + 1}>
-                {i + 1}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Mês do aniversário"
-            value={birthMonth}
-            onChange={(e) => setBirthMonth(e.target.value)}
-            aria-invalid={errors.birthday ? true : undefined}
-            className={`${SELECT} flex-[2]`}
-          >
-            <option value="">Mês</option>
-            {MONTHS.map((m, i) => (
-              <option key={m} value={i + 1}>
-                {m}
-              </option>
-            ))}
-          </select>
-        </div>
-        <FieldError id="client-birthday-error">{errors.birthday}</FieldError>
-      </fieldset>
+      <BirthdayFields
+        idPrefix="client-birthday"
+        day={birthDay}
+        month={birthMonth}
+        onDayChange={setBirthDay}
+        onMonthChange={setBirthMonth}
+        error={errors.birthday}
+      />
 
       <label className="flex flex-col gap-1.5 text-sm font-semibold">
         <span>
