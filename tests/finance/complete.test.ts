@@ -109,7 +109,7 @@ describe("Atendido com módulos financeiros", () => {
 
 describe("saveFinanceFlags", () => {
   it("ligar comissões liga também o pedido de valor", async () => {
-    expect(await saveFinanceFlags(db, a.tenantId, { paymentsEnabled: false, commissionsEnabled: true })).toEqual({ paymentsEnabled: true, commissionsEnabled: true });
+    expect(await saveFinanceFlags(db, a.tenantId, { paymentsEnabled: false, commissionsEnabled: true })).toEqual({ paymentsEnabled: true, commissionsEnabled: true, expensesEnabled: false });
   });
 });
 

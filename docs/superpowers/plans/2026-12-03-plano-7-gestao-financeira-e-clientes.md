@@ -120,6 +120,12 @@ Ficou para depois: profissional ver a própria comissão (opção ligável); mos
 ### Testes
 Unidade: fechamento de mês, mês sem dados, mês com só despesas. Pg: RLS de `expenses`; soma do resumo confere com as linhas.
 
+### Estado da 7C (implementada)
+
+Feito: migração `0043` (`expenses` com RLS e `finance_settings.expenses_enabled`); terceiro interruptor "Controlar despesas e ver o resumo financeiro"; Financeiro virou três abas (Resumo em `/painel/financeiro`, Despesas em `/painel/financeiro/despesas`, Comissões em `/painel/financeiro/comissoes`), cada uma só aparece com o módulo ligado; despesas por mês com adicionar/editar/apagar e total por categoria (só proprietário); resumo do mês com Receita − Comissões − Despesas = Resultado, comparação com o mês anterior, receita por forma de pagamento (com "Não informado") e despesas por categoria; mês calculado no fuso do salão; exportação de dados versão 5 com as despesas.
+
+Ficou para depois: recorrência mensal de despesas; receita por profissional no resumo (já existe no Painel).
+
 ## 7. Itens transversais
 
 - **LGPD:** incluir as tabelas novas na exportação de dados do salão (`export-data-button`), na exclusão de conta (cascata) e, onde houver, no `audit_log` (fechamento de comissão, apagar despesa). Aniversário é dado pessoal: constar na política de privacidade.

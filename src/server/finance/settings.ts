@@ -9,11 +9,15 @@ export const getFinanceFlags = (db: Db, tenantId: string): Promise<FinanceFlags>
   withTenant(db, tenantId, (tx) => readFinanceFlags(tx, tenantId));
 
 /** Comissões implicam pedir valor e forma de pagamento ao atender: ligar uma liga a outra. */
-export function normalizeFlags(input: FinanceFlags): FinanceFlags {
-  return { commissionsEnabled: input.commissionsEnabled, paymentsEnabled: input.paymentsEnabled || input.commissionsEnabled };
+export function normalizeFlags(input: Omit<FinanceFlags, "expensesEnabled"> & { expensesEnabled?: boolean }): FinanceFlags {
+  return {
+    commissionsEnabled: input.commissionsEnabled,
+    paymentsEnabled: input.paymentsEnabled || input.commissionsEnabled,
+    expensesEnabled: input.expensesEnabled === true,
+  };
 }
 
-export async function saveFinanceFlags(db: Db, tenantId: string, input: FinanceFlags): Promise<FinanceFlags> {
+export async function saveFinanceFlags(db: Db, tenantId: string, input: Omit<FinanceFlags, "expensesEnabled"> & { expensesEnabled?: boolean }): Promise<FinanceFlags> {
   const flags = normalizeFlags(input);
   await withTenant(db, tenantId, (tx) =>
     tx
@@ -24,4 +28,8 @@ export async function saveFinanceFlags(db: Db, tenantId: string, input: FinanceF
   return flags;
 }
 
+/** Pedir valor e forma de pagamento ao marcar "Atendido". */
 export const anyFinanceModule = (f: FinanceFlags) => f.paymentsEnabled || f.commissionsEnabled;
+
+/** Mostrar o item "Financeiro" no menu do proprietário. */
+export const showFinanceMenu = (f: FinanceFlags) => f.paymentsEnabled || f.commissionsEnabled || f.expensesEnabled;

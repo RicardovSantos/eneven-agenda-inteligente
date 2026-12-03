@@ -13,15 +13,15 @@ export const PAYMENT_LABELS: Record<PaymentMethod, string> = {
   other: "Outro",
 };
 
-export type FinanceFlags = { paymentsEnabled: boolean; commissionsEnabled: boolean };
+export type FinanceFlags = { paymentsEnabled: boolean; commissionsEnabled: boolean; expensesEnabled: boolean };
 
 export async function readFinanceFlags(tx: Tx, tenantId: string): Promise<FinanceFlags> {
   const [row] = await tx
-    .select({ paymentsEnabled: financeSettings.paymentsEnabled, commissionsEnabled: financeSettings.commissionsEnabled })
+    .select({ paymentsEnabled: financeSettings.paymentsEnabled, commissionsEnabled: financeSettings.commissionsEnabled, expensesEnabled: financeSettings.expensesEnabled })
     .from(financeSettings)
     .where(eq(financeSettings.tenantId, tenantId))
     .limit(1);
-  return row ?? { paymentsEnabled: false, commissionsEnabled: false };
+  return row ?? { paymentsEnabled: false, commissionsEnabled: false, expensesEnabled: false };
 }
 
 /** Comissão de uma reserva com as porcentagens de agora (a foto que fica gravada na reserva). */
