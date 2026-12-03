@@ -92,6 +92,18 @@ Proprietário: tudo. Recepção: sem acesso a valores de comissão. Profissional
 ### Testes
 Unidade: cálculo (rateio de desconto, exceção por serviço, arredondamento, % zero/nulo). Pg: isolamento entre salões, `commission_closing_id` impede fechamento duplo, desfazer bloqueado em reserva fechada, soma do fechamento bate com as reservas.
 
+### Estado da 7B (implementada)
+
+Feito: migração `0042`; `finance_settings` com dois interruptores (`payments_enabled`, `commissions_enabled`; ligar comissões liga o pedido de valor); `bookings` com valor cobrado, forma de pagamento, data do atendimento, comissão e fechamento; folha do "Atendido" (agenda e revisão pendente) só com módulo ligado; receita do Painel e dos Clientes usa `coalesce(valor cobrado, total)`; cálculo da comissão por serviço com rateio de desconto e arredondamento único; exceção por serviço guardada em `professional_services.commission_percent` (preservada quando a Equipe regrava os vínculos); tela Financeiro → Comissões (a pagar no mês, vales, porcentagens, histórico); fechamento de uma reserva em um único fechamento; desfazer "Atendido" bloqueado depois do fechamento; exportação de dados com os campos novos.
+
+Decisões de implementação que diferem do texto acima:
+- A porcentagem fica em Financeiro → Comissões (e não dentro do cadastro do profissional), para não mexer num formulário já complexo.
+- Vales maiores que a comissão do período **bloqueiam** o fechamento (sem saldo negativo na v1).
+- Atendidos sem comissão calculada **bloqueiam** o fechamento até "Calcular atendimentos".
+- Só o proprietário vê e mexe em comissões (recepção e profissional, não).
+
+Ficou para depois: profissional ver a própria comissão (opção ligável); mostrar "já pago online" (sinal) na folha do "Atendido"; relatório por forma de pagamento (entra no resumo da 7C).
+
 ## 6. Etapa 7C — Despesas e Resumo financeiro
 
 ### Despesas

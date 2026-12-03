@@ -60,7 +60,9 @@ export async function getDashboard(db: Db, input: DashboardInput): Promise<Dashb
 
   const localDay = sql<string>`to_char((${bookings.startsAt} at time zone ${timezone}::text)::date, 'YYYY-MM-DD')`;
   const isCurrent = sql<boolean>`${bookings.startsAt} >= ${start.toISOString()}::timestamptz`;
-  const completedCents = sql`coalesce(sum(${bookings.totalCents}) filter (where ${bookings.status} = 'completed'), 0)`;
+  // Atendido vale o que foi cobrado (quando o salão informou); o resto vale o total da reserva.
+  const valueCents = sql`case when ${bookings.status} = 'completed' then coalesce(${bookings.chargedCents}, ${bookings.totalCents}) else ${bookings.totalCents} end`;
+  const completedCents = sql`coalesce(sum(${valueCents}) filter (where ${bookings.status} = 'completed'), 0)`;
 
   const data = await withTenant(db, tenantId, async (tx) => {
     const byStatus = await tx
@@ -68,7 +70,7 @@ export async function getDashboard(db: Db, input: DashboardInput): Promise<Dashb
         isCurrent,
         status: bookings.status,
         count: sql<number>`count(*)::int`,
-        cents: sql<number>`coalesce(sum(${bookings.totalCents}), 0)::int`,
+        cents: sql<number>`coalesce(sum(${valueCents}), 0)::int`,
       })
       .from(bookings)
       .where(and(gte(bookings.startsAt, prevStart), lt(bookings.startsAt, end)))

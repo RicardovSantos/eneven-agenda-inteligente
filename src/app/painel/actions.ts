@@ -78,9 +78,17 @@ export async function confirmBookingAction(bookingId: string) {
   );
 }
 
-export async function completeBookingAction(bookingId: string) {
+const completion = z
+  .object({
+    chargedCents: z.number().int().min(0).max(100_000_000).nullable(),
+    paymentMethod: z.enum(["cash", "pix", "debit", "credit", "other"]).nullable(),
+  })
+  .optional();
+
+/** `completionInput` só vale com o módulo financeiro ligado; o servidor ignora quando está desligado. */
+export async function completeBookingAction(bookingId: string, completionInput?: { chargedCents: number | null; paymentMethod: string | null }) {
   return run("concluir agendamento", "Marcado como atendido", ({ db, actor }) =>
-    completeBooking(db, actor, id.parse(bookingId)),
+    completeBooking(db, actor, id.parse(bookingId), completion.parse(completionInput)),
   );
 }
 

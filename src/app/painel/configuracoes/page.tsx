@@ -1,4 +1,5 @@
 import {
+  Coins,
   Bell,
   CalendarDays,
   Clock,
@@ -47,6 +48,10 @@ export default async function ConfiguracoesPage() {
         <SettingsRow href={`${BASE}/horario`} Icon={Clock} label="Horário de atendimento" description="Dias e horários em que você atende" />
         <SettingsRow href={`${BASE}/regras`} Icon={SlidersHorizontal} label="Regras de agendamento" description="Intervalos, antecedência e cancelamento" />
         <SettingsRow href={`${BASE}/sinal`} Icon={Wallet} label="Sinal do agendamento" description="Pedir um sinal por Pix ou cartão para confirmar" />
+      </SettingsGroup>
+
+      <SettingsGroup title="Financeiro">
+        <SettingsRow href={`${BASE}/financeiro`} Icon={Coins} label="Valor cobrado e comissões" description="Registrar o valor de cada atendimento e calcular a comissão da equipe" />
       </SettingsGroup>
 
       <SettingsGroup title="Equipe">
