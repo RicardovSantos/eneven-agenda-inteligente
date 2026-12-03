@@ -4,6 +4,8 @@ import { ChevronRight, CircleAlert, Loader2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { completeBookingAction, noShowBookingAction } from "@/app/painel/actions";
+import { CompleteDialog, type Completion } from "@/components/finance/complete-dialog";
+import { useFinanceUi } from "@/components/finance/finance-context";
 import { Button } from "@/components/ui/button";
 import { SHEET_HANDLE_CLASS, useSheetDrag } from "@/components/ui/use-sheet-drag";
 import { useToast } from "@/components/ui/toast";
@@ -14,6 +16,8 @@ export type PendingItem = {
   /** "Segunda, 26/10 · 14:30" (já no fuso do salão). */
   when: string;
   customer: string;
+  /** Valor do serviço, para preencher o valor cobrado quando o módulo financeiro está ligado. */
+  totalCents: number;
   services: string;
 };
 
@@ -108,6 +112,8 @@ function ReviewDialog({
   const router = useRouter();
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
+  const { askPayment } = useFinanceUi();
+  const [completing, setCompleting] = useState<PendingItem | null>(null);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -121,12 +127,12 @@ function ReviewDialog({
     if (open && items.length === 0) onClose();
   }, [open, items.length, onClose]);
 
-  async function resolve(id: string, kind: "completed" | "no_show") {
+  async function resolve(id: string, kind: "completed" | "no_show", completion?: Completion) {
     if (busy) return;
     setBusy(id);
     try {
       const result =
-        kind === "completed" ? await completeBookingAction(id) : await noShowBookingAction(id);
+        kind === "completed" ? await completeBookingAction(id, completion) : await noShowBookingAction(id);
       if (result.ok) {
         toast.show(kind === "completed" ? "Marcado como atendido" : "Marcado como falta");
         onResolved(id);
@@ -186,7 +192,7 @@ function ReviewDialog({
                 </div>
                 <div className="grid shrink-0 grid-cols-2 gap-2 sm:w-[212px]">
                   <Button
-                    onClick={() => resolve(item.id, "completed")}
+                    onClick={() => (askPayment ? setCompleting(item) : resolve(item.id, "completed"))}
                     disabled={busy !== null}
                     aria-label={`Atendido: ${item.customer}, ${item.when}`}
                   >
@@ -207,6 +213,18 @@ function ReviewDialog({
           </ul>
         </div>
       ) : null}
+      <CompleteDialog
+        open={completing !== null}
+        totalCents={completing?.totalCents ?? 0}
+        who={completing ? `${completing.customer}, ${completing.when}` : ""}
+        pending={busy !== null}
+        onCancel={() => setCompleting(null)}
+        onConfirm={async (completion) => {
+          const item = completing;
+          setCompleting(null);
+          if (item) await resolve(item.id, "completed", completion);
+        }}
+      />
     </dialog>
   );
 }

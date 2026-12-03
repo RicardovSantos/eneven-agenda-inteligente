@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 function isActive(pathname: string, href: string) {
   // "Mais" também fica ativo nas telas que ele abre (Configurações, Serviços, Equipe).
   if (href === "/painel/mais") {
-    return ["/painel/mais", "/painel/configuracoes", "/painel/servicos", "/painel/equipe"].some(
+    return ["/painel/mais", "/painel/configuracoes", "/painel/servicos", "/painel/equipe", "/painel/financeiro"].some(
       (p) => pathname === p || pathname.startsWith(`${p}/`),
     );
   }
@@ -19,9 +19,9 @@ function isActive(pathname: string, href: string) {
   return pathname === href;
 }
 
-export function SidebarNav({ role, isSuperAdmin }: { role: PanelRole; isSuperAdmin: boolean }) {
+export function SidebarNav({ role, isSuperAdmin, financeNav = false }: { role: PanelRole; isSuperAdmin: boolean; financeNav?: boolean }) {
   const pathname = usePathname();
-  const { sidebar } = navItemsFor(role, isSuperAdmin);
+  const { sidebar } = navItemsFor(role, isSuperAdmin, financeNav);
   return (
     <nav aria-label="Principal">
       <ul className="flex flex-col gap-1">
@@ -88,9 +88,9 @@ function TabBody({
   );
 }
 
-export function BottomNav({ role, isSuperAdmin }: { role: PanelRole; isSuperAdmin: boolean }) {
+export function BottomNav({ role, isSuperAdmin, financeNav = false }: { role: PanelRole; isSuperAdmin: boolean; financeNav?: boolean }) {
   const pathname = usePathname();
-  const { bottom } = navItemsFor(role, isSuperAdmin);
+  const { bottom } = navItemsFor(role, isSuperAdmin, financeNav);
   return (
     <nav
       aria-label="Principal"

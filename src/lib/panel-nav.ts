@@ -1,6 +1,7 @@
 import {
   CalendarDays,
   ChartNoAxesColumn,
+  Coins,
   Ellipsis,
   Scissors,
   Settings,
@@ -25,6 +26,7 @@ const CLIENTES: NavItem = { label: "Clientes", icon: Users, href: "/painel/clien
 const SERVICOS: NavItem = { label: "Serviços", icon: Scissors, href: "/painel/servicos" };
 const EQUIPE: NavItem = { label: "Equipe", icon: UserRound, href: "/painel/equipe" };
 const PAINEL: NavItem = { label: "Painel", icon: ChartNoAxesColumn, href: "/painel/visao-geral" };
+const FINANCEIRO: NavItem = { label: "Financeiro", icon: Coins, href: "/painel/financeiro" };
 const CONFIG: NavItem = { label: "Configurações", icon: Settings, href: "/painel/configuracoes" };
 const MAIS: NavItem = { label: "Mais", icon: Ellipsis, href: "/painel/mais" };
 const PLATAFORMA: NavItem = { label: "Administração Eneven", icon: ShieldCheck, href: "/admin", admin: true };
@@ -34,14 +36,16 @@ const PLATAFORMA: NavItem = { label: "Administração Eneven", icon: ShieldCheck
  * recepção, Serviços e Equipe só para leitura; profissional, só Agenda e Clientes.
  * Super-admin com estabelecimento próprio ganha "Administração Eneven" no fim do menu lateral, separada das demais.
  * No celular, quem não é proprietário fica com Agenda, Clientes e Mais.
+ * "Financeiro" só aparece para o proprietário e só se algum módulo financeiro estiver ligado; no celular entra em "Mais".
  */
 export function navItemsFor(
   role: PanelRole,
   isSuperAdmin: boolean,
+  financeNav = false,
 ): { sidebar: NavItem[]; bottom: NavItem[] } {
   const sidebar =
     role === "owner"
-      ? [AGENDA, CLIENTES, SERVICOS, EQUIPE, PAINEL, CONFIG]
+      ? [AGENDA, CLIENTES, SERVICOS, EQUIPE, PAINEL, ...(financeNav ? [FINANCEIRO] : []), CONFIG]
       : role === "reception"
         ? [AGENDA, CLIENTES, SERVICOS, EQUIPE]
         : [AGENDA, CLIENTES];
@@ -50,8 +54,8 @@ export function navItemsFor(
 }
 
 /** Itens da tela "Mais": o que não cabe na navegação inferior. */
-export function moreItemsFor(role: PanelRole, isSuperAdmin: boolean): NavItem[] {
-  const { sidebar, bottom } = navItemsFor(role, isSuperAdmin);
+export function moreItemsFor(role: PanelRole, isSuperAdmin: boolean, financeNav = false): NavItem[] {
+  const { sidebar, bottom } = navItemsFor(role, isSuperAdmin, financeNav);
   const inBottom = new Set(bottom.map((i) => i.href));
   return sidebar.filter((i) => !inBottom.has(i.href));
 }

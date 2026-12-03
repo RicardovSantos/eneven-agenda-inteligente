@@ -13,6 +13,8 @@ import {
   type PanelActionResult,
 } from "@/app/painel/actions";
 import { ConfirmDialog } from "@/components/catalog/parts";
+import { CompleteDialog } from "@/components/finance/complete-dialog";
+import { useFinanceUi } from "@/components/finance/finance-context";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { SHEET_HANDLE_CLASS, useSheetDrag } from "@/components/ui/use-sheet-drag";
@@ -124,6 +126,8 @@ export function BookingDetail({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  const { askPayment } = useFinanceUi();
+  const [completing, setCompleting] = useState(false);
   const { status } = booking;
   const active = status === "scheduled" || status === "confirmed";
   const date = localDateOf(new Date(booking.startsAt), timezone);
@@ -328,7 +332,7 @@ export function BookingDetail({
                   type="button"
                   className={TILE}
                   disabled={pending !== null}
-                  onClick={() => act("complete", () => completeBookingAction(booking.id))}
+                  onClick={() => (askPayment ? setCompleting(true) : act("complete", () => completeBookingAction(booking.id)))}
                 >
                   <UserRound className="size-5" aria-hidden="true" />
                   Atendido
@@ -385,6 +389,17 @@ export function BookingDetail({
         )}
       </section>
 
+      <CompleteDialog
+        open={completing}
+        totalCents={booking.totalCents}
+        who={`${booking.customer.name}, ${formatShortDate(date)} às ${booking.time}`}
+        pending={pending === "complete"}
+        onCancel={() => setCompleting(false)}
+        onConfirm={async (completion) => {
+          await act("complete", () => completeBookingAction(booking.id, completion));
+          setCompleting(false);
+        }}
+      />
       <ConfirmDialog
         open={confirmCancel}
         title="Cancelar este agendamento?"

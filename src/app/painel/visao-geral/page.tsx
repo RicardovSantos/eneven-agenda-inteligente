@@ -56,6 +56,7 @@ export default async function VisaoGeralPage({ searchParams }: PageProps<"/paine
     id: p.bookingId,
     when: `${formatShortDate(localDateOf(p.startsAt, timezone))} · ${formatTime(p.startsAt, timezone)}`,
     customer: p.customerName,
+    totalCents: p.totalCents,
     services: p.services.join(", "),
   }));
 

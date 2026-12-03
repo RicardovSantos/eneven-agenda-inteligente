@@ -43,6 +43,7 @@ export function PanelShell({
   publicLink,
   role,
   isSuperAdmin,
+  financeNav = false,
   notice,
   support = false,
   children,
@@ -55,6 +56,8 @@ export function PanelShell({
   publicLink: { label: string; url: string } | null;
   role: PanelRole;
   isSuperAdmin: boolean;
+  /** Algum módulo financeiro está ligado: mostra "Financeiro" no menu do proprietário. */
+  financeNav?: boolean;
   /** Faixa de aviso (somente leitura) entre o topo e o conteúdo, de ponta a ponta. */
   notice?: ReactNode;
   children: ReactNode;
@@ -67,7 +70,7 @@ export function PanelShell({
           <BrandLogo width={132} />
         </div>
         <div className="flex-1 overflow-y-auto px-3">
-          <SidebarNav role={role} isSuperAdmin={isSuperAdmin} />
+          <SidebarNav role={role} isSuperAdmin={isSuperAdmin} financeNav={financeNav} />
         </div>
         <div className="flex flex-col gap-3 border-t border-line p-4">
           <SidebarLink label={publicLink?.label ?? ""} url={publicLink?.url ?? null} />
@@ -124,7 +127,7 @@ export function PanelShell({
       <main className="px-4 pb-28 pt-6 lg:px-8 lg:pb-10 lg:pt-8">{children}</main>
       </div>
 
-      <BottomNav role={role} isSuperAdmin={isSuperAdmin} />
+      <BottomNav role={role} isSuperAdmin={isSuperAdmin} financeNav={financeNav} />
     </div>
   );
 }

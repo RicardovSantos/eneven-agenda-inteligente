@@ -8,6 +8,7 @@ export type PendingOutcome = {
   bookingId: string;
   startsAt: Date;
   customerName: string;
+  totalCents: number;
   services: string[];
   professionalName: string;
 };
@@ -27,6 +28,7 @@ export async function listPendingOutcomes(
         bookingId: bookings.id,
         startsAt: bookings.startsAt,
         customerName: customers.name,
+        totalCents: bookings.totalCents,
         professionalName: professionals.name,
       })
       .from(bookings)

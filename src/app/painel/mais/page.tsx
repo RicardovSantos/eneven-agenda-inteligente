@@ -24,7 +24,7 @@ function NavRow({ href, icon: Icon, label }: { href: string; icon: LucideIcon; l
 
 export default async function MaisPage() {
   const data = await requireOnboarded();
-  const allItems = moreItemsFor(data.session.role!, data.session.isSuperAdmin);
+  const allItems = moreItemsFor(data.session.role!, data.session.isSuperAdmin, data.financeNav);
   const items = allItems.filter((item) => !item.admin);
   const adminItem = allItems.find((item) => item.admin);
   const released = isTenantReleased({

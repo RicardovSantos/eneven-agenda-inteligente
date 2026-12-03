@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db/client";
 import { memberships, tenants, users } from "@/db/schema";
 import { requireTenantSession } from "@/server/auth/guard";
+import { anyFinanceModule, getFinanceFlags } from "@/server/finance/settings";
 
 /**
  * Dados da casca do painel (usuário e estabelecimento da sessão). Uma consulta
@@ -48,5 +49,15 @@ export const getPanelData = cache(async () => {
     linkEmailVerified = owner?.emailVerifiedAt != null;
     verificationEmail = owner?.email ?? row.userEmail;
   }
-  return { session, ...row, linkEmailVerified, verificationEmail };
+  const finance = await getFinanceFlags(db, session.tenantId);
+  return {
+    session,
+    ...row,
+    linkEmailVerified,
+    verificationEmail,
+    /** Pedir valor e forma de pagamento ao marcar "Atendido". */
+    askPayment: anyFinanceModule(finance),
+    /** Mostrar "Financeiro" no menu do proprietário. */
+    financeNav: session.role === "owner" && finance.commissionsEnabled,
+  };
 });
