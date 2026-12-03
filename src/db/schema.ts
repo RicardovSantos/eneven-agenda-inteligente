@@ -483,9 +483,16 @@ export const customers = pgTable(
     phone: text("phone").notNull(),
     email: text("email"),
     notes: text("notes"),
+    /** Aniversário: só dia e mês (sem ano, para guardar o mínimo de dado pessoal). Os dois juntos ou nenhum. */
+    birthDay: smallint("birth_day"),
+    birthMonth: smallint("birth_month"),
     createdAt: timestamptz("created_at").notNull().defaultNow(),
   },
   (t) => [
+    check(
+      "customers_birthday_check",
+      sql`(${t.birthDay} is null and ${t.birthMonth} is null) or (${t.birthDay} is not null and ${t.birthMonth} is not null and ${t.birthDay} between 1 and 31 and ${t.birthMonth} between 1 and 12)`,
+    ),
     unique("customers_tenant_phone_unique").on(t.tenantId, t.phone),
     unique("customers_tenant_id_id_unique").on(t.tenantId, t.id),
   ],

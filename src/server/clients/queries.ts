@@ -5,6 +5,7 @@ import { customerMatch } from "@/server/agenda/customer-search";
 import { staffProfessionalId, type PanelActor } from "@/server/agenda/panel-ops";
 import { localDateOf } from "@/server/agenda/time";
 import { withTenant, type TenantTx } from "@/server/tenant-db";
+import { birthdayOffset, type BirthdayWindow } from "./birthday";
 import { ClientError } from "./errors";
 
 export type ClientFilter = "all" | "upcoming" | "lapsed";
@@ -33,6 +34,8 @@ export type ClientListItem = {
 export type ClientProfile = ClientListItem & {
   email: string | null;
   notes: string | null;
+  birthDay: number | null;
+  birthMonth: number | null;
   createdAt: Date;
   returnEveryDays: number | null;
   history: Array<{
@@ -204,6 +207,8 @@ export async function getClientProfile(
         phone: customers.phone,
         email: customers.email,
         notes: customers.notes,
+        birthDay: customers.birthDay,
+        birthMonth: customers.birthMonth,
         createdAt: customers.createdAt,
         timezone: tenants.timezone,
         hasAgg: isNotNull(agg.customerId),
@@ -263,6 +268,8 @@ export async function getClientProfile(
       ...toListItem(row, own === null),
       email: row.email,
       notes: row.notes,
+      birthDay: row.birthDay,
+      birthMonth: row.birthMonth,
       createdAt: row.createdAt,
       returnEveryDays: averageReturnDays(
         completed.map((c) => c.startsAt),
@@ -274,5 +281,120 @@ export async function getClientProfile(
       })),
       historyTotal: count.total,
     };
+  });
+}
+
+const forbidden = () => new ClientError("forbidden");
+
+export type BirthdayItem = {
+  id: string;
+  name: string;
+  phone: string;
+  birthDay: number;
+  birthMonth: number;
+  /** Dias até o aniversário (0 = hoje). Na janela "mês", negativo = já passou neste mês. */
+  daysUntil: number;
+};
+
+/**
+ * Clientes que fazem aniversário na janela pedida, do mais próximo ao mais distante. Só proprietário e
+ * recepção: o profissional enxerga apenas os clientes que atendeu e não recebe esta lista.
+ */
+export async function listBirthdays(
+  db: Db,
+  actor: PanelActor,
+  input: { window: BirthdayWindow; now?: Date },
+): Promise<{ items: BirthdayItem[]; business: string }> {
+  if (actor.role === "staff") throw forbidden();
+  const now = input.now ?? new Date();
+  return withTenant(db, actor.tenantId, async (tx) => {
+    const [tenant] = await tx
+      .select({ name: tenants.name, timezone: tenants.timezone })
+      .from(tenants)
+      .where(eq(tenants.id, actor.tenantId))
+      .limit(1);
+    if (!tenant) throw notFound();
+    const today = localDateOf(now, tenant.timezone);
+    const rows = await tx
+      .select({
+        id: customers.id,
+        name: customers.name,
+        phone: customers.phone,
+        birthDay: customers.birthDay,
+        birthMonth: customers.birthMonth,
+      })
+      .from(customers)
+      .where(and(eq(customers.tenantId, actor.tenantId), isNotNull(customers.birthDay), isNotNull(customers.birthMonth)));
+    const items: BirthdayItem[] = [];
+    for (const r of rows) {
+      const daysUntil = birthdayOffset(r.birthDay!, r.birthMonth!, today, input.window);
+      if (daysUntil !== null) items.push({ id: r.id, name: r.name, phone: r.phone, birthDay: r.birthDay!, birthMonth: r.birthMonth!, daysUntil });
+    }
+    items.sort((a, b) => a.daysUntil - b.daysUntil || a.name.localeCompare(b.name, "pt-BR"));
+    return { items, business: tenant.name };
+  });
+}
+
+export type TopClientPeriod = "90d" | "12m" | "all";
+export type TopClientSort = "total" | "visits";
+
+export type TopClientItem = {
+  id: string;
+  name: string;
+  phone: string;
+  visits: number;
+  totalCents: number;
+  averageTicketCents: number;
+  lastVisitAt: Date;
+};
+
+export const TOP_CLIENTS_LIMIT = 50;
+
+/**
+ * Ranking dos melhores clientes no período: só atendimentos concluídos (faltas e cancelamentos não contam).
+ * Vale o valor do agendamento. Proprietário e recepção, os mesmos que já veem o total gasto na lista.
+ */
+export async function listTopClients(
+  db: Db,
+  actor: PanelActor,
+  input: { period: TopClientPeriod; sort: TopClientSort; now?: Date },
+): Promise<TopClientItem[]> {
+  if (actor.role === "staff") throw forbidden();
+  const now = input.now ?? new Date();
+  const days = input.period === "90d" ? 90 : input.period === "12m" ? 365 : null;
+  const since = days === null ? null : new Date(now.getTime() - days * DAY_MS);
+
+  return withTenant(db, actor.tenantId, async (tx) => {
+    const visits = sql<number>`count(*)`.mapWith(Number);
+    const total = sql<number>`coalesce(sum(${bookings.totalCents}), 0)`.mapWith(Number);
+    const rows = await tx
+      .select({
+        id: customers.id,
+        name: customers.name,
+        phone: customers.phone,
+        visits,
+        totalCents: total,
+        lastVisitAt: sql<Date>`max(${bookings.startsAt})`.mapWith(bookings.startsAt),
+      })
+      .from(bookings)
+      .innerJoin(customers, and(eq(customers.tenantId, bookings.tenantId), eq(customers.id, bookings.customerId)))
+      .where(
+        and(
+          eq(bookings.tenantId, actor.tenantId),
+          eq(bookings.status, "completed"),
+          since ? sql`${bookings.startsAt} >= ${since.toISOString()}::timestamptz` : undefined,
+        ),
+      )
+      .groupBy(customers.id, customers.name, customers.phone)
+      .orderBy(
+        ...(input.sort === "visits" ? [desc(visits), desc(total)] : [desc(total), desc(visits)]),
+        asc(customers.name),
+        asc(customers.id),
+      )
+      .limit(TOP_CLIENTS_LIMIT);
+    return rows.map((r) => ({
+      ...r,
+      averageTicketCents: r.visits > 0 ? Math.round(r.totalCents / r.visits) : 0,
+    }));
   });
 }

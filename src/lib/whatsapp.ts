@@ -43,6 +43,11 @@ export function reminderText(b: WhatsAppBooking & { link: string }): string {
   return `Olá, ${firstName(b.name)}! Lembrando do seu horário de ${b.service} no ${b.business} ${dayInSentence(b.date)} às ${b.time}. Para confirmar ou remarcar: ${b.link}`;
 }
 
+/** Mensagem de parabéns: o dono revisa e envia pelo WhatsApp, nada sai sozinho. */
+export function birthdayText(name: string, business: string): string {
+  return `Olá, ${firstName(name)}! Passando para te desejar um feliz aniversário! A equipe do ${business} deseja um dia muito especial para você.`;
+}
+
 /** `https://wa.me/{telefone}?text=...`. Telefone com ou sem máscara/55. */
 export function buildWhatsAppLink(phone: string, text: string): string {
   const digits = normalizeBrazilPhone(phone) ?? phone.replace(/\D/g, "");

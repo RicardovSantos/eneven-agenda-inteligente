@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { expect, it, vi } from "vitest";
-import { bookings, invitations, memberships, tenantLogos, users, whatsappMessages } from "@/db/schema";
+import { bookings, customers, invitations, memberships, tenantLogos, users, whatsappMessages } from "@/db/schema";
 import { exportTenantAgenda } from "@/server/export/agenda";
 import { seedBooking, seedTenant } from "../helpers/agenda-fixtures";
 import { createTestDb } from "../helpers/test-db";
@@ -41,4 +41,14 @@ it("exporta apenas os dados do dono, sem tokens ou dados de outro estabeleciment
   expect(response.status).toBe(200);
   expect(response.headers.get("cache-control")).toContain("no-store");
   expect(response.headers.get("content-disposition")).toContain("attachment");
+});
+
+it("a exportação inclui o aniversário (dia e mês) dos clientes", async () => {
+  const db = await createTestDb(); state.db = db;
+  const a = await seedTenant(db);
+  const [owner] = await db.insert(users).values({ name: "Dona", email: "dona-aniv@example.com" }).returning();
+  await db.insert(memberships).values({ userId: owner.id, tenantId: a.id, role: "owner" });
+  await db.insert(customers).values({ tenantId: a.id, name: "Ana", phone: "5511900000001", birthDay: 15, birthMonth: 3 });
+  const data = await exportTenantAgenda(db, { userId: owner.id, tenantId: a.id });
+  expect(data.customers).toEqual([expect.objectContaining({ name: "Ana", birthDay: 15, birthMonth: 3 })]);
 });

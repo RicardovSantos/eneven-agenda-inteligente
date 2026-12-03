@@ -13,9 +13,17 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
 import { formatBrazilPhone } from "@/lib/phone";
+import { BirthdayFields } from "./birthday-fields";
 import { clientsHref } from "./view";
 
-export type ClientFormValues = { name: string; phone: string; email: string; notes: string };
+export type ClientFormValues = {
+  name: string;
+  phone: string;
+  email: string;
+  notes: string;
+  birthDay?: number | null;
+  birthMonth?: number | null;
+};
 
 type Props = {
   open: boolean;
@@ -48,6 +56,8 @@ function ClientForm({ client, onClose }: Pick<Props, "client" | "onClose">) {
   const [phone, setPhone] = useState(client ? formatBrazilPhone(client.phone) : "");
   const [email, setEmail] = useState(client?.email ?? "");
   const [notes, setNotes] = useState(client?.notes ?? "");
+  const [birthDay, setBirthDay] = useState(client?.birthDay ? String(client.birthDay) : "");
+  const [birthMonth, setBirthMonth] = useState(client?.birthMonth ? String(client.birthMonth) : "");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [existingId, setExistingId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -61,7 +71,14 @@ function ClientForm({ client, onClose }: Pick<Props, "client" | "onClose">) {
     setExistingId(null);
     setFormError(null);
     try {
-      const input = { name, phone, email, notes };
+      const input = {
+        name,
+        phone,
+        email,
+        notes,
+        birthDay: birthDay ? Number(birthDay) : null,
+        birthMonth: birthMonth ? Number(birthMonth) : null,
+      };
       const result = client ? await updateClientAction(client.id, input) : await createClientAction(input);
       if (result.ok) {
         toast.show(result.message);
@@ -142,6 +159,15 @@ function ClientForm({ client, onClose }: Pick<Props, "client" | "onClose">) {
         />
         <FieldError id="client-email-error">{errors.email}</FieldError>
       </label>
+
+      <BirthdayFields
+        idPrefix="client-birthday"
+        day={birthDay}
+        month={birthMonth}
+        onDayChange={setBirthDay}
+        onMonthChange={setBirthMonth}
+        error={errors.birthday}
+      />
 
       <label className="flex flex-col gap-1.5 text-sm font-semibold">
         <span>

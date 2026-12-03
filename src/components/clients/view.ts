@@ -33,6 +33,24 @@ export function clientsHref({ id, q, filtro, pagina, historico }: ClientsLinkPar
   return `/painel/clientes${id ? `/${id}` : ""}${qs ? `?${qs}` : ""}`;
 }
 
+export const MONTHS = [
+  "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+  "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
+];
+
+/** "15/03" a partir de dia e mês. */
+export function birthdayLabel(day: number, month: number): string {
+  return `${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}`;
+}
+
+/** "hoje", "amanhã", "em 3 dias", "ontem", "há 2 dias". */
+export function birthdayWhen(daysUntil: number): string {
+  if (daysUntil === 0) return "hoje";
+  if (daysUntil === 1) return "amanhã";
+  if (daysUntil === -1) return "ontem";
+  return daysUntil > 0 ? `em ${daysUntil} dias` : `há ${-daysUntil} dias`;
+}
+
 export type ClientRow = {
   id: string;
   name: string;
@@ -115,6 +133,10 @@ export type ClientProfileView = {
   whatsappUrl: string;
   email: string | null;
   notes: string;
+  birthDay: number | null;
+  birthMonth: number | null;
+  /** "15/03" ou `null`. */
+  birthday: string | null;
   visits: number;
   total: string | null;
   noShows: number;
@@ -160,6 +182,9 @@ export function toProfileView(profile: ClientProfile, timezone: string): ClientP
     whatsappUrl: buildWhatsAppLink(profile.phone, `Olá, ${firstName(profile.name)}!`),
     email: profile.email,
     notes: profile.notes ?? "",
+    birthDay: profile.birthDay,
+    birthMonth: profile.birthMonth,
+    birthday: profile.birthDay && profile.birthMonth ? birthdayLabel(profile.birthDay, profile.birthMonth) : null,
     visits: profile.visits,
     total: profile.totalCents === null ? null : formatBRL(profile.totalCents),
     noShows: profile.noShows,

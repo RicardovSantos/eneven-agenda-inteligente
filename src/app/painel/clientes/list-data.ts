@@ -59,5 +59,6 @@ export async function loadClientListProps(
       : null,
     publicUrl: ctx.publicUrl,
     hint,
+    showTabs: !staff,
   };
 }

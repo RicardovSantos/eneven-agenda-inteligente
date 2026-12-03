@@ -183,7 +183,7 @@ export function buildPrivacyDocument({ ownerName, contactEmail }: LegalContext):
         blocks: [
           ul(
             "**Conta do estabelecimento:** nome, e-mail, WhatsApp, nome do estabelecimento, senha (guardada apenas em forma criptografada irreversível) ou identificador da conta Google, foto do perfil Google (quando usado o login com Google), dados de uso do painel e registros técnicos (endereço IP, data e hora de acesso).",
-            "**Clientes que agendam:** nome, WhatsApp, e-mail (opcional), serviços agendados, datas, horários, status de comparecimento e observações registradas pelo estabelecimento.",
+            "**Clientes que agendam:** nome, WhatsApp, e-mail (opcional), aniversário (dia e mês, opcional), serviços agendados, datas, horários, status de comparecimento e observações registradas pelo estabelecimento.",
             "**Pagamentos:** processados pelo Mercado Pago; não armazenamos números de cartão.",
           ),
         ],

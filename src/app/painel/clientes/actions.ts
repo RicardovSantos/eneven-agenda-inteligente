@@ -51,7 +51,16 @@ const asObject = (input: unknown): Record<string, unknown> => {
 function clientInput(input: unknown) {
   const raw = asObject(input);
   const text = (v: unknown) => (typeof v === "string" ? v : "");
-  return { name: text(raw.name), phone: text(raw.phone), email: text(raw.email), notes: text(raw.notes) };
+  // Aniversário: `undefined` mantém o que já está salvo; qualquer outra coisa que não seja número inteiro vira vazio.
+  const num = (v: unknown) => (v === undefined ? undefined : typeof v === "number" && Number.isInteger(v) ? v : null);
+  return {
+    name: text(raw.name),
+    phone: text(raw.phone),
+    email: text(raw.email),
+    notes: text(raw.notes),
+    birthDay: num(raw.birthDay),
+    birthMonth: num(raw.birthMonth),
+  };
 }
 
 export async function createClientAction(input: unknown): Promise<ClientActionResult> {

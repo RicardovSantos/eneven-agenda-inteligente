@@ -6,9 +6,18 @@ import { normalizeBrazilPhone } from "@/lib/phone";
 import { staffProfessionalId, type PanelActor } from "@/server/agenda/panel-ops";
 import { isUniqueViolation } from "@/server/db-errors";
 import { withTenant } from "@/server/tenant-db";
+import { isValidBirthday } from "./birthday";
 import { ClientError } from "./errors";
 
-export type ClientInput = { name: string; phone: string; email?: string | null; notes?: string | null };
+export type ClientInput = {
+  name: string;
+  phone: string;
+  email?: string | null;
+  notes?: string | null;
+  /** Aniversário: os dois juntos ou nenhum. `undefined` em uma edição mantém o que já está salvo. */
+  birthDay?: number | null;
+  birthMonth?: number | null;
+};
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PHONE_CONSTRAINT = "customers_tenant_phone_unique";
@@ -28,6 +37,8 @@ const clientSchema = z.object({
     .nullable()
     .refine((v) => !v || z.email().safeParse(v).success, "Informe um e-mail válido ou deixe em branco."),
   notes: notesSchema.optional().nullable(),
+  birthDay: z.number().int().nullable().optional(),
+  birthMonth: z.number().int().nullable().optional(),
 });
 
 function validate<T>(schema: z.ZodType<T>, input: unknown): T {
@@ -43,11 +54,22 @@ function validate<T>(schema: z.ZodType<T>, input: unknown): T {
 
 function parseClient(input: ClientInput) {
   const data = validate(clientSchema, input);
+  const birth: { birthDay?: number | null; birthMonth?: number | null } = {};
+  if (data.birthDay !== undefined || data.birthMonth !== undefined) {
+    const day = data.birthDay ?? null;
+    const month = data.birthMonth ?? null;
+    if ((day === null) !== (month === null) || (day !== null && month !== null && !isValidBirthday(day, month))) {
+      throw new ClientError("validation", undefined, { fieldErrors: { birthday: "Informe um dia e um mês que existam." } });
+    }
+    birth.birthDay = day;
+    birth.birthMonth = month;
+  }
   return {
     name: data.name,
     phone: data.phone as string,
     email: data.email?.trim() || null,
     notes: data.notes?.trim() || null,
+    ...birth,
   };
 }
 

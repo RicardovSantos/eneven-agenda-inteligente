@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { normalizeBrazilPhone } from "@/lib/phone";
+import { isValidBirthday } from "@/server/clients/birthday";
 
 /** Mensagens da página pública (pt-BR, dizem o que houve e como resolver). */
 export const MESSAGES = {
@@ -7,6 +8,7 @@ export const MESSAGES = {
   name: "Informe seu nome (de 2 a 80 caracteres).",
   phone: "Informe um WhatsApp com DDD.",
   email: "Informe um e-mail válido ou deixe em branco.",
+  birthday: "Informe um dia e um mês que existam, ou deixe o aniversário em branco.",
   unavailable: "Agendamento online indisponível no momento.",
   generic: "Não foi possível agendar agora. Tente novamente em instantes.",
 } as const;
@@ -52,6 +54,16 @@ export const bookInputSchema = z.object({
     .refine((v) => v === "" || z.email().safeParse(v).success, MESSAGES.email)
     .optional(),
   consent: z.literal(true, { error: MESSAGES.consent }),
+  /** Aniversário opcional (só dia e mês), para o salão parabenizar. Os dois juntos ou nenhum. */
+  birthDay: z.number().int().nullable().optional(),
+  birthMonth: z.number().int().nullable().optional(),
+}).superRefine((value, ctx) => {
+  const day = value.birthDay ?? null;
+  const month = value.birthMonth ?? null;
+  if (day === null && month === null) return;
+  if (day === null || month === null || !isValidBirthday(day, month)) {
+    ctx.addIssue({ code: "custom", path: ["birthday"], message: MESSAGES.birthday });
+  }
 });
 export type BookInput = z.input<typeof bookInputSchema>;
 
