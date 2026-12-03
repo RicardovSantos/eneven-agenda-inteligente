@@ -186,6 +186,14 @@ export function ClientProfile({
           </Link>
         ) : null}
 
+        {/* Aniversário (celular; no computador fica no bloco de contato) */}
+        {profile.birthday ? (
+          <p className="flex items-center justify-between gap-3 rounded-[14px] border border-line bg-surface px-3.5 py-3 text-[0.9375rem] lg:hidden">
+            <span className="text-ink-muted">Aniversário</span>
+            <span className="font-semibold tabular-nums">{profile.birthday}</span>
+          </p>
+        ) : null}
+
         {/* Contato (computador) */}
         <div className="flex flex-col gap-1.5 text-[0.9375rem] max-lg:hidden">
           <span className="flex justify-between gap-3">
