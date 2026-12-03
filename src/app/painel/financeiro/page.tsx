@@ -47,7 +47,7 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/paine
           rows,
           rules,
           advances,
-          closings: closings.map((c) => ({ ...c, paidAt: c.paidAt.toISOString() })),
+          closings: closings.map((c) => ({ ...c, paidAt: localDateOf(c.paidAt, timezone) })),
         }}
       />
     </div>

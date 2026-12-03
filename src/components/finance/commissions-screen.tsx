@@ -49,6 +49,7 @@ export type CommissionView = {
     commissionCents: number;
     advancesCents: number;
     netCents: number;
+    /** Dia do pagamento (aaaa-mm-dd) no fuso do salão. */
     paidAt: string;
     paidMethod: string | null;
     note: string | null;
@@ -135,12 +136,18 @@ function ToPay({ view }: { view: CommissionView }) {
             <li key={r.professionalId} className="flex flex-col gap-3 rounded-field border border-line p-3.5 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex min-w-0 flex-col gap-0.5">
                 <span className="font-semibold">{r.name}</span>
-                <span className="text-sm text-ink-muted">
-                  {r.bookingsCount} atendimento{r.bookingsCount === 1 ? "" : "s"} · {formatBRL(r.grossCents)} cobrado · comissão {formatBRL(r.commissionCents)}
-                  {r.advancesCents > 0 ? ` · vales −${formatBRL(r.advancesCents)}` : ""}
-                </span>
-                <span className="text-base font-semibold tabular-nums">A pagar: {formatBRL(r.netCents)}</span>
-                {r.netCents < 0 ? <span className="text-[0.8125rem] text-danger">Os vales são maiores que a comissão: não dá para fechar ainda.</span> : null}
+                {r.bookingsCount === 0 && r.uncalculated > 0 && r.advancesCents === 0 ? (
+                  <span className="text-sm text-ink-muted">{r.uncalculated} atendimento{r.uncalculated === 1 ? "" : "s"} aguardando o cálculo da comissão.</span>
+                ) : (
+                  <>
+                    <span className="text-sm text-ink-muted">
+                      {r.bookingsCount} atendimento{r.bookingsCount === 1 ? "" : "s"} · {formatBRL(r.grossCents)} cobrado · comissão {formatBRL(r.commissionCents)}
+                      {r.advancesCents > 0 ? ` · vales −${formatBRL(r.advancesCents)}` : ""}
+                    </span>
+                    <span className="text-base font-semibold tabular-nums">A pagar: {formatBRL(Math.max(r.netCents, 0))}</span>
+                  </>
+                )}
+                {r.netCents < 0 ? <span className="text-[0.8125rem] text-danger">Os vales passam da comissão em {formatBRL(-r.netCents)}. Apague ou reduza um vale para poder fechar.</span> : null}
               </div>
               <Button type="button" disabled={pending || r.uncalculated > 0 || r.netCents < 0 || (r.bookingsCount === 0 && r.advancesCents === 0)} onClick={() => open(r)} className="sm:shrink-0">
                 Fechar e marcar como pago
@@ -235,7 +242,7 @@ function Advances({ view }: { view: CommissionView }) {
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="adv-amount">Valor (R$)</Label>
-          <Input id="adv-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-invalid={amount !== "" && cents === null ? true : undefined} />
+          <Input id="adv-amount" inputMode="decimal" placeholder="0,00" value={amount} onChange={(e) => setAmount(e.target.value)} aria-invalid={amount !== "" && cents === null ? true : undefined} />
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="adv-date">Data</Label>
@@ -316,7 +323,7 @@ function History({ view }: { view: CommissionView }) {
               <span className="text-[0.8125rem] text-ink-muted">
                 {ddmm(c.periodStart)} a {ddmm(c.periodEnd)} · {c.bookingsCount} atendimento{c.bookingsCount === 1 ? "" : "s"} · comissão {formatBRL(c.commissionCents)}
                 {c.advancesCents > 0 ? ` · vales −${formatBRL(c.advancesCents)}` : ""}
-                {methodLabel(c.paidMethod) ? ` · ${methodLabel(c.paidMethod)}` : ""} · pago em {ddmm(c.paidAt.slice(0, 10))}
+                {methodLabel(c.paidMethod) ? ` · ${methodLabel(c.paidMethod)}` : ""} · pago em {ddmm(c.paidAt)}
                 {c.note ? ` · ${c.note}` : ""}
               </span>
             </li>

@@ -131,3 +131,65 @@ describe("regras de comissão", () => {
     await expect(saveCommissionRule(db, { tenantId: b.tenantId, userId: b.ownerId, role: "owner" }, { professionalId: a.proIds[0], percent: 10, exceptions: {} })).rejects.toBeInstanceOf(FinanceError);
   });
 });
+
+describe("fronteiras que costumam quebrar dinheiro", () => {
+  async function bookAt(iso: string, charged: number | null) {
+    const { bookingId } = await createBooking(
+      db,
+      a.tenantId,
+      { serviceIds: [a.serviceIds[0]], professionalId: a.proIds[0], startsAt: new Date(iso), customer: { name: "Ana", phone: "(11) 98765-4321" }, source: "panel" },
+      NOW,
+    );
+    await completeBooking(db, owner, bookingId, { chargedCents: charged, paymentMethod: null });
+    return bookingId;
+  }
+
+  it("o mês é o do fuso do salão: 31/01 às 23:30 (já 1º de fevereiro em UTC) conta em janeiro", async () => {
+    // 2030-01-31 é quinta-feira; 23:00 -03:00 = 02:00 UTC de 01/02. Inserido direto: o expediente não importa aqui.
+    const { bookingValues, seedCustomer } = await import("../helpers/agenda-fixtures");
+    const customer = await seedCustomer(db, a.tenantId);
+    await db.insert(bookings).values(bookingValues(a.tenantId, a.proIds[0], customer.id, {
+      startsAt: new Date("2030-01-31T23:00:00.000-03:00"),
+      endsAt: new Date("2030-01-31T23:30:00.000-03:00"),
+      blockedUntil: new Date("2030-01-31T23:30:00.000-03:00"),
+      status: "completed", chargedCents: 10000, commissionCents: 5000,
+    }));
+    expect((await previewCommissions(db, owner, { from: "2030-01-01", to: "2030-01-31" }))[0]?.bookingsCount).toBe(1);
+    expect(await previewCommissions(db, owner, { from: "2030-02-01", to: "2030-02-28" })).toEqual([]);
+  });
+
+  it("valor cobrado zero (cortesia) gera comissão zero e ainda fecha", async () => {
+    await bookAt("2030-01-07T10:00:00.000-03:00", 0);
+    const [row] = await previewCommissions(db, owner, PERIOD);
+    expect(row).toMatchObject({ bookingsCount: 1, grossCents: 0, commissionCents: 0, netCents: 0 });
+    expect((await closeCommission(db, owner, { professionalId: a.proIds[0], from: PERIOD.from, to: PERIOD.to, paidMethod: null, note: null })).netCents).toBe(0);
+  });
+
+  it("desfazer e atender de novo recalcula sem duplicar nada", async () => {
+    const { undoBookingStatus } = await import("@/server/agenda/panel-ops");
+    const id = await bookAt("2030-01-07T10:00:00.000-03:00", 10000);
+    await undoBookingStatus(db, owner, id);
+    expect(await previewCommissions(db, owner, PERIOD)).toEqual([]);
+    await completeBooking(db, owner, id, { chargedCents: 4000, paymentMethod: "cash" });
+    const rows = await previewCommissions(db, owner, PERIOD);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ bookingsCount: 1, grossCents: 4000, commissionCents: 2000 });
+  });
+
+  it("desligar as comissões depois não perde o que já foi calculado nem impede fechar", async () => {
+    await bookAt("2030-01-07T10:00:00.000-03:00", 10000);
+    await saveFinanceFlags(db, a.tenantId, { paymentsEnabled: false, commissionsEnabled: false });
+    expect((await previewCommissions(db, owner, PERIOD))[0].commissionCents).toBe(5000);
+    expect((await closeCommission(db, owner, { professionalId: a.proIds[0], from: PERIOD.from, to: PERIOD.to, paidMethod: null, note: null })).netCents).toBe(5000);
+  });
+
+  it("atendido com o módulo desligado não ganha comissão: fica para 'Calcular atendimentos'", async () => {
+    await saveFinanceFlags(db, a.tenantId, { paymentsEnabled: false, commissionsEnabled: false });
+    await bookAt("2030-01-07T10:00:00.000-03:00", null);
+    await saveFinanceFlags(db, a.tenantId, { paymentsEnabled: true, commissionsEnabled: true });
+    const [row] = await previewCommissions(db, owner, PERIOD);
+    expect(row).toMatchObject({ bookingsCount: 0, uncalculated: 1 });
+    await calculatePeriod(db, owner, PERIOD);
+    expect((await previewCommissions(db, owner, PERIOD))[0]).toMatchObject({ bookingsCount: 1, uncalculated: 0 });
+  });
+});

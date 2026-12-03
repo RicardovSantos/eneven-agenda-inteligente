@@ -113,6 +113,22 @@ describe("exclusão de conta", () => {
     expect(await db.select().from(users).where(eq(users.id, staff.userId))).toHaveLength(0);
   });
 
+  it("proprietário: apaga também fechamentos, vales e configurações financeiras", async () => {
+    const { commissionAdvances, commissionClosings, financeSettings } = await import("@/db/schema");
+    const booking = await seedBooking(db, tenantId, { status: "completed", chargedCents: 5000, commissionCents: 2000 });
+    await db.insert(financeSettings).values({ tenantId, paymentsEnabled: true, commissionsEnabled: true });
+    const [closing] = await db.insert(commissionClosings).values({ tenantId, professionalId: booking.professionalId, periodStart: "2030-01-01", periodEnd: "2030-01-31", bookingsCount: 1, grossCents: 5000, commissionCents: 2000, netCents: 2000 }).returning();
+    await db.update(bookings).set({ commissionClosingId: closing.id }).where(eq(bookings.id, booking.id));
+    await db.insert(commissionAdvances).values({ tenantId, professionalId: booking.professionalId, amountCents: 300, date: "2030-01-05" });
+
+    await deleteAccount(db, { userId: ownerId, tenantId, confirmation: "EXCLUIR", password: PASSWORD }, { cancelBilling });
+
+    expect(await db.select().from(commissionClosings)).toHaveLength(0);
+    expect(await db.select().from(commissionAdvances)).toHaveLength(0);
+    expect(await db.select().from(financeSettings)).toHaveLength(0);
+    expect(await db.select().from(bookings)).toHaveLength(0);
+  });
+
   it("proprietário: guarda na auditoria só identificadores, sem nome nem e-mail", async () => {
     await deleteAccount(db, { userId: ownerId, tenantId, confirmation: "EXCLUIR", password: PASSWORD }, { cancelBilling });
     const [entry] = await db.select().from(auditLog).where(eq(auditLog.action, "account.deleted"));
