@@ -112,3 +112,27 @@ describe("saveFinanceFlags", () => {
     expect(await saveFinanceFlags(db, a.tenantId, { paymentsEnabled: false, commissionsEnabled: true })).toEqual({ paymentsEnabled: true, commissionsEnabled: true });
   });
 });
+
+describe("exceções de comissão e o cadastro do profissional", () => {
+  it("salvar o profissional (que refaz os vínculos com serviços) não apaga a exceção de comissão", async () => {
+    const { saveProfessional } = await import("@/server/catalog");
+    const { emptyWeek } = await import("@/lib/weekly-hours");
+    await db
+      .update(professionalServices)
+      .set({ commissionPercent: 25 })
+      .where(and(eq(professionalServices.professionalId, a.proIds[0]), eq(professionalServices.serviceId, a.serviceIds[0])));
+    await saveProfessional(db, a.tenantId, {
+      id: a.proIds[0],
+      name: "Bia",
+      color: "#B4237A",
+      active: true,
+      serviceIds: [a.serviceIds[0]],
+      hours: { ...emptyWeek(), 1: [{ start: "09:00", end: "12:00" }] },
+    });
+    const [link] = await db
+      .select()
+      .from(professionalServices)
+      .where(and(eq(professionalServices.professionalId, a.proIds[0]), eq(professionalServices.serviceId, a.serviceIds[0])));
+    expect(link.commissionPercent).toBe(25);
+  });
+});

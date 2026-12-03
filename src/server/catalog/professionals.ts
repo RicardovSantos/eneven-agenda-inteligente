@@ -253,6 +253,18 @@ export async function saveProfessional(
     );
     if (hourValues.length > 0) await tx.insert(professionalHours).values(hourValues);
 
+    // As exceções de comissão por serviço moram nestes vínculos: guarda antes de trocar e devolve depois.
+    const keptCommission = new Map(
+      (
+        await tx
+          .select({ serviceId: professionalServices.serviceId, percent: professionalServices.commissionPercent })
+          .from(professionalServices)
+          .where(and(eq(professionalServices.tenantId, tenantId), eq(professionalServices.professionalId, id)))
+      )
+        .filter((r) => r.percent !== null)
+        .map((r) => [r.serviceId, r.percent] as const),
+    );
+
     // Troca só os vínculos com serviços ativos: os de serviços arquivados
     // ficam, para voltarem se o serviço for restaurado.
     if (activeIds.size > 0) {
@@ -268,7 +280,7 @@ export async function saveProfessional(
     }
     if (data.serviceIds.length > 0) {
       await tx.insert(professionalServices).values(
-        data.serviceIds.map((serviceId) => ({ tenantId, professionalId: id, serviceId })),
+        data.serviceIds.map((serviceId) => ({ tenantId, professionalId: id, serviceId, commissionPercent: keptCommission.get(serviceId) ?? null })),
       );
     }
     return { id };

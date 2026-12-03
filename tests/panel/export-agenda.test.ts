@@ -52,3 +52,23 @@ it("a exportação inclui o aniversário (dia e mês) dos clientes", async () =>
   const data = await exportTenantAgenda(db, { userId: owner.id, tenantId: a.id });
   expect(data.customers).toEqual([expect.objectContaining({ name: "Ana", birthDay: 15, birthMonth: 3 })]);
 });
+
+it("a exportação inclui valor cobrado, comissões, fechamentos e vales do salão (e só dele)", async () => {
+  const { commissionAdvances, commissionClosings, professionals: pros } = await import("@/db/schema");
+  const db = await createTestDb(); state.db = db;
+  const a = await seedTenant(db); const b = await seedTenant(db);
+  const [owner] = await db.insert(users).values({ name: "Dona", email: "dona-fin@example.com" }).returning();
+  await db.insert(memberships).values({ userId: owner.id, tenantId: a.id, role: "owner" });
+  const booking = await seedBooking(db, a.id, { status: "completed", chargedCents: 4500, paymentMethod: "pix", commissionCents: 1800 });
+  const [proA] = await db.select().from(pros).where(eq(pros.id, booking.professionalId));
+  await db.update(pros).set({ commissionPercent: 40 }).where(eq(pros.id, proA.id));
+  const [closing] = await db.insert(commissionClosings).values({ tenantId: a.id, professionalId: proA.id, periodStart: "2030-01-01", periodEnd: "2030-01-31", bookingsCount: 1, grossCents: 4500, commissionCents: 1800, netCents: 1800 }).returning();
+  await db.insert(commissionAdvances).values({ tenantId: a.id, professionalId: proA.id, amountCents: 500, date: "2030-01-10", closingId: null });
+  const other = await seedBooking(db, b.id);
+  await db.insert(commissionClosings).values({ tenantId: b.id, professionalId: other.professionalId, periodStart: "2030-01-01", periodEnd: "2030-01-31", bookingsCount: 0, grossCents: 0, commissionCents: 0, netCents: 0 });
+  const data = await exportTenantAgenda(db, { userId: owner.id, tenantId: a.id });
+  expect(data.bookings[0]).toMatchObject({ chargedCents: 4500, paymentMethod: "pix", commissionCents: 1800 });
+  expect(data.professionals[0].commissionPercent).toBe(40);
+  expect(data.commissionClosings).toEqual([expect.objectContaining({ id: closing.id, netCents: 1800 })]);
+  expect(data.commissionAdvances).toHaveLength(1);
+});

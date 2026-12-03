@@ -109,3 +109,25 @@ describe("fechamento de comissão", () => {
     await expect(deleteAdvance(db, owner, adv.id)).rejects.toBeInstanceOf(FinanceError);
   });
 });
+
+describe("regras de comissão", () => {
+  it("lista e grava a porcentagem e as exceções; valida o intervalo; só proprietário", async () => {
+    const { listCommissionRules, saveCommissionRule, parsePercent } = await import("@/server/finance/rules");
+    const [first] = await listCommissionRules(db, owner);
+    expect(first).toMatchObject({ professionalId: a.proIds[0], percent: 50 });
+    await saveCommissionRule(db, owner, { professionalId: a.proIds[0], percent: "35", exceptions: { [a.serviceIds[0]]: "10" } });
+    const [after] = await listCommissionRules(db, owner);
+    expect(after.percent).toBe(35);
+    expect(after.exceptions[0].percent).toBe(10);
+    await saveCommissionRule(db, owner, { professionalId: a.proIds[0], percent: "", exceptions: { [a.serviceIds[0]]: "" } });
+    const [cleared] = await listCommissionRules(db, owner);
+    expect([cleared.percent, cleared.exceptions[0].percent]).toEqual([null, null]);
+    expect(() => parsePercent("101")).toThrow(FinanceError);
+    expect(() => parsePercent("-1")).toThrow(FinanceError);
+    expect(() => parsePercent("12,5")).toThrow(FinanceError);
+    expect(parsePercent("0")).toBe(0);
+    await expect(saveCommissionRule(db, { ...owner, role: "reception" }, { professionalId: a.proIds[0], percent: 10, exceptions: {} })).rejects.toBeInstanceOf(FinanceError);
+    const b = await seedBookable(db);
+    await expect(saveCommissionRule(db, { tenantId: b.tenantId, userId: b.ownerId, role: "owner" }, { professionalId: a.proIds[0], percent: 10, exceptions: {} })).rejects.toBeInstanceOf(FinanceError);
+  });
+});
