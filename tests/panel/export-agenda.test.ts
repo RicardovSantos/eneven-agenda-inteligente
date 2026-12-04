@@ -82,7 +82,25 @@ it("a exportação inclui as despesas do salão (e só dele)", async () => {
   await db.insert(expenses).values({ tenantId: a.id, description: "Aluguel da sala", category: "rent", amountCents: 150000, expenseDate: "2030-01-05" });
   await db.insert(expenses).values({ tenantId: b.id, description: "Despesa de outro salão", category: "other", amountCents: 100, expenseDate: "2030-01-05" });
   const data = await exportTenantAgenda(db, { userId: owner.id, tenantId: a.id });
-  expect(data.version).toBe(5);
+  expect(data.version).toBe(6);
   expect(data.expenses).toEqual([expect.objectContaining({ description: "Aluguel da sala", category: "rent", amountCents: 150000, date: "2030-01-05" })]);
   expect(JSON.stringify(data)).not.toContain("Despesa de outro salão");
+});
+
+it("a exportação inclui o modelo e as fichas de anamnese do salão (e só dele)", async () => {
+  const { anamnesisRecords, anamnesisSettings } = await import("@/db/schema");
+  const db = await createTestDb(); state.db = db;
+  const a = await seedTenant(db); const b = await seedTenant(db);
+  const [owner] = await db.insert(users).values({ name: "Dona", email: "dona-anm@example.com" }).returning();
+  await db.insert(memberships).values({ userId: owner.id, tenantId: a.id, role: "owner" });
+  const [ca] = await db.insert(customers).values({ tenantId: a.id, name: "Ana", phone: "5511900000010" }).returning();
+  const [cb] = await db.insert(customers).values({ tenantId: b.id, name: "Bia", phone: "5511900000011" }).returning();
+  await db.insert(anamnesisSettings).values({ tenantId: a.id, enabled: true, fields: [{ id: "alergias" }] });
+  await db.insert(anamnesisRecords).values({ tenantId: a.id, customerId: ca.id, answers: [{ id: "alergias", value: "yes", detail: "Látex" }], consentAt: new Date() });
+  await db.insert(anamnesisRecords).values({ tenantId: b.id, customerId: cb.id, answers: [{ id: "x", value: "ficha-de-outro-salao" }], consentAt: new Date() });
+  const data = await exportTenantAgenda(db, { userId: owner.id, tenantId: a.id });
+  expect(data.anamnesis.settings.enabled).toBe(true);
+  expect(data.anamnesis.records).toEqual([expect.objectContaining({ customerId: ca.id })]);
+  expect(JSON.stringify(data)).toContain("Látex");
+  expect(JSON.stringify(data)).not.toContain("ficha-de-outro-salao");
 });

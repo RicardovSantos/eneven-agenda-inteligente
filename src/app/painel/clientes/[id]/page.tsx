@@ -11,6 +11,7 @@ import { findStaffProfessional, listPanelProfessionals } from "@/server/agenda/p
 import { panelBookingOptions } from "@/server/agenda/booking-options";
 import { localDateOf } from "@/server/agenda/time";
 import { listServices } from "@/server/catalog";
+import { AnamnesisError, getAnamnesis } from "@/server/anamnesis";
 import { ClientError, getClientProfile } from "@/server/clients";
 import { requireOnboarded } from "@/server/panel/onboarding-gate";
 import { isTenantActive, isTenantReleased } from "@/server/tenants/release";
@@ -54,6 +55,7 @@ export default async function ClientePage({ params, searchParams }: PageProps<"/
   ]);
 
   const view = toProfileView(profile, data.timezone);
+  const anamnesis = await loadAnamnesis(db, actor, data.session.support, id, data.timezone);
   const keep = { q: query.q || undefined, filtro: query.filtro, pagina: query.pagina };
   return (
     <ClientsLayout
@@ -69,6 +71,7 @@ export default async function ClientePage({ params, searchParams }: PageProps<"/
             view.historyTotal > view.history.length ? clientsHref({ id, ...keep, historico: true }) : null
           }
           booking={booking}
+          anamnesis={anamnesis}
           readOnly={!isTenantActive({ status: data.tenantStatus, trialEndsAt: data.trialEndsAt, pastDueAt: data.pastDueAt })}
         />
       }
@@ -98,4 +101,32 @@ async function loadBookingOptions(
     professionals,
     lockedProfessionalId: own?.id ?? null,
   };
+}
+
+/** Ficha de anamnese da pessoa: só com o módulo ligado e nunca no modo suporte (dado de saúde). */
+async function loadAnamnesis(
+  db: Db,
+  actor: { tenantId: string; userId: string; role: "owner" | "reception" | "staff" },
+  support: boolean,
+  customerId: string,
+  timezone: string,
+) {
+  if (support) return null;
+  try {
+    const { fields, record } = await getAnamnesis(db, actor, customerId);
+    return {
+      fields,
+      record: record
+        ? {
+            answers: record.answers,
+            updatedAt: new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeZone: timezone }).format(record.updatedAt),
+          }
+        : null,
+      canDelete: actor.role === "owner",
+      canEdit: true,
+    };
+  } catch (error) {
+    if (error instanceof AnamnesisError && (error.code === "disabled" || error.code === "not_found")) return null;
+    throw error;
+  }
 }

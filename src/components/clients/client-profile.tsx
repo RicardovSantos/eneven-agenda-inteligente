@@ -14,6 +14,7 @@ import { STATUS_BADGE, STATUS_LABEL } from "@/components/agenda/shared";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
+import { AnamnesisSection, type AnamnesisView } from "./anamnesis-section";
 import { ClientFormDialog } from "./client-form-dialog";
 import type { ClientProfileView } from "./view";
 
@@ -39,6 +40,7 @@ export function ClientProfile({
   allHistoryHref,
   booking,
   readOnly = false,
+  anamnesis = null,
 }: {
   profile: ClientProfileView;
   canEdit: boolean;
@@ -50,6 +52,8 @@ export function ClientProfile({
   booking: BookingOptions | null;
   /** Estabelecimento sem plano ativo: "Agendar" fica desabilitado. */
   readOnly?: boolean;
+  /** Ficha de anamnese (módulo ligado e fora do modo suporte); `null` esconde a seção. */
+  anamnesis?: (AnamnesisView & { canEdit: boolean }) | null;
 }) {
   const router = useRouter();
   const [scheduling, setScheduling] = useState(false);
@@ -220,6 +224,8 @@ export function ClientProfile({
         </div>
 
         <Notes key={`${profile.id}:${profile.notes}`} id={profile.id} initial={profile.notes} />
+
+        {anamnesis ? <AnamnesisSection customerId={profile.id} view={anamnesis} canEdit={anamnesis.canEdit && !readOnly} /> : null}
 
         {/* Histórico */}
         <section
