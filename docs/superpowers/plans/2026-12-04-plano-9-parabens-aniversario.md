@@ -31,16 +31,18 @@ Cada uma tem a minha recomendação; o plano segue por ela se você não disser 
 4. **Atraso.** Se o servidor ficar fora do ar no aniversário, o parabéns ainda sai no **dia seguinte**; depois disso é descartado (parabéns atrasado em dias é estranho, e o desconto valeria 15 dias a partir de um envio tardio).
 5. **Quem liga a função num salão que já tem clientes:** nunca retroativo. Só recebem os aniversários que caem **a partir do dia em que o dono ligou**.
 
-### 3.1 Cobrança à parte (decidido) e como cobrar (a decidir)
-Ricardo decidiu que o custo é do estabelecimento: o parabéns é um serviço **não essencial, de marketing**, avisado na ativação e **aceito em termo**. O que falta decidir é o **mecanismo**:
-- **Saldo pré-pago de marketing (recomendado):** o dono compra créditos (Pix, que o app já sabe gerar) e cada envio consome o saldo; **sem saldo, o parabéns não sai** e o painel avisa. Não existe fatura de surpresa nem inadimplência, e o risco de a Eneven pagar a Meta e não receber é zero. O cartão mostra o saldo e o gasto do mês.
-- **Pós-pago na fatura do mês seguinte:** soma o mês e cobra depois. Mais cômodo para o dono, mas a Eneven adianta o dinheiro e precisa tratar quem não paga; também esbarra no fato de a cobrança do plano ser um cartão recorrente ou um Pix de um mês por vez.
-- **Pacote incluso + excedente**, **taxa fixa do recurso** ou **repasse a preço de custo com margem**: variações; o preço por mensagem é uma decisão de Ricardo (custo da Meta mais uma margem), e entra no termo.
-Pontos a decidir: o **preço por mensagem cobrado do dono** (a Meta cobra R$ 0,3217 por mensagem **entregue**, então cobrar só as entregues é mais justo, mas exige esperar o status de entrega); se a mensagem recusada pela Meta devolve o crédito (sim, recomendo); e se o saldo vence.
-Detalhe técnico: a tabela `billing_charges` é do **plano** (cada linha compra um mês de acesso, com `plan_id` e período), então os créditos precisam de **tabelas próprias** (saldo e lançamentos, com RLS) reaproveitando o jeito de gerar Pix e conciliar do pagamento do plano. Por ser uma parte grande e de dinheiro, vira a **PR 9B**, depois da PR 9A (ver seção 9).
+### 3.1 Cobrança à parte (decidido): saldo pré-pago de marketing
+Ricardo decidiu (04-12-2026) que o custo é do estabelecimento, porque o parabéns é um serviço **não essencial, de marketing**, avisado na ativação e **aceito em termo**, e que a cobrança é por **saldo pré-pago**. O **preço por mensagem fica para definir depois** (custo da Meta, R$ 0,3217 por mensagem entregue a confirmar na tabela oficial, mais a margem que Ricardo escolher); até lá o plano e o código tratam o preço como um valor configurável, nunca fixo no texto.
+
+Como funciona o pré-pago:
+- O dono compra créditos por **Pix** (o app já sabe gerar e conciliar Pix do plano) e cada parabéns **entregue** consome o saldo. **Sem saldo, o parabéns não sai** e o cartão avisa ("Saldo insuficiente: recarregue para continuar"). Não existe fatura de surpresa nem risco de a Eneven pagar a Meta e não receber.
+- O cartão mostra **saldo**, **preço por mensagem** e **gasto do mês**; aviso de saldo baixo quando der para poucos envios.
+- **Reserva e consumo:** ao enfileirar, o app confere se o saldo cobre os envios do dia; no worker o crédito é **reservado antes do envio** (mesmo cuidado da franquia hoje) e **confirmado só quando a Meta entrega**; se a Meta recusa ou o envio não é entregue, a reserva volta ao saldo (**recomendação, ainda sem resposta de Ricardo: devolver o crédito de mensagem recusada ou não entregue**).
+- **Aberto, sem pressa:** o preço por mensagem; se os créditos têm validade (recomendo que não); valor mínimo e pacotes de recarga (por exemplo R$ 20, 50 e 100); reembolso do saldo não usado quando a conta é cancelada (a decidir com o jurídico).
+- **Detalhe técnico:** `billing_charges` é do **plano** (cada linha compra um mês de acesso, com `plan_id` e período), então os créditos têm tabelas próprias com RLS: saldo por estabelecimento, lançamentos (recarga, reserva, consumo, estorno) e recargas por Pix, reaproveitando o jeito de gerar e conciliar o Pix do plano. É a **PR 9B** (ver seção 9).
 
 ### 3.2 Termo de marketing na ativação
-- Texto curto e próprio: o que é a mensagem de marketing, que é **cobrada à parte** a R$ X por mensagem (valor vigente), como é cobrada (a decidir em 3.1), que só envia a clientes que autorizaram, que o estabelecimento é o controlador dos dados e responsável pelo desconto que oferece, e que pode desligar a qualquer momento.
+- Texto curto e próprio: o que é a mensagem de marketing, que é **cobrada à parte** a R$ X por mensagem (valor vigente), que é por saldo pré-pago, que só envia a clientes que autorizaram, que o estabelecimento é o controlador dos dados e responsável pelo desconto que oferece, e que pode desligar a qualquer momento.
 - Fica registrado: **quem aceitou** (usuário proprietário), **quando**, a **versão do termo** e o **preço por mensagem** que valia. Mudou o texto ou o preço: o cartão pede **novo aceite** antes de seguir enviando; enquanto isso, o parabéns **não sai**.
 - Só o **proprietário** liga e aceita. Em modo suporte não liga.
 - O servidor **recusa ligar sem aceite**, mesmo se alguém chamar a ação direto.
