@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import type Stripe from "stripe";
 import { auditLog, billingCharges, billingInvoices, billingPaymentAttempts, billingSubscriptions } from "@/db/schema";
 import type { Db } from "@/db/types";
+import { markDiscountFirstCharge } from "../discounts";
 import { paidThrough } from "../paid-through";
 import { idOf } from "./client";
 import { META_SUBSCRIPTION, META_TENANT } from "./checkout";
@@ -127,6 +128,8 @@ export async function reconcileStripeInvoice(db: Db, stripe: Stripe, invoiceId: 
     if (found?.providerStatus === "approved" && state.status !== "approved") return linked;
     if (found) await tx.update(billingInvoices).set(values).where(eq(billingInvoices.id, found.id));
     else await tx.insert(billingInvoices).values({ tenantId: row.tenantId, subscriptionId: row.id, providerId: invoice.id, ...values });
+    // 1ª fatura paga com o valor do desconto: é daqui que a duração do preço combinado passa a contar.
+    if (state.status === "approved" && row.discountId) await markDiscountFirstCharge(tx, row.discountId, new Date(dueSeconds * 1000));
     return linked;
   });
 }

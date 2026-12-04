@@ -1,6 +1,8 @@
 import type { Db } from "@/db/types";
 import { applyCancelledExpiry } from "./cancel-expiry";
 import { applyScheduledPlanChanges } from "./change-plan";
+import { expireDiscounts } from "./discounts";
+import { syncDiscountedPrices } from "./discount-sync";
 import { billingAccessEnabled, billingConfig } from "./mode";
 import { getStripe } from "./stripe/client";
 import { stripeConfig, stripeLiveEnabled } from "./stripe/config";
@@ -41,10 +43,12 @@ export async function runBillingCycle(db: Db, now = new Date()) {
   const cancelled = await applyCancelledExpiry(db, now);
   const notices = await processBillingNotices(db, (tenantId) => sendOwnerBillingNotice(db, tenantId), { now, requireUnpaidInvoice: true });
   const plans = await applyScheduledPlanChanges(db, mercadoPago, now);
+  // Depois da troca de plano: o valor no cartão acompanha o preço combinado que começa ou termina antes da próxima cobrança.
+  const discounts = { expired: await expireDiscounts(db, now), ...(await syncDiscountedPrices(db, mercadoPago, now)) };
   const trial = await processTrialNotices(db, (tenantId, kind, endsAt) => sendTrialNotice(db, tenantId, kind, endsAt), { now });
   const charges = await runChargeCycle(db, {
     renewal: (tenantId, periodEnd) => sendRenewalNotice(db, tenantId, periodEnd),
     overdue: (tenantId) => sendChargeOverdueNotice(db, tenantId),
   }, now);
-  return { pending, events, due, cancelled, notices, trial, plans, charges };
+  return { pending, events, due, cancelled, notices, trial, plans, discounts, charges };
 }

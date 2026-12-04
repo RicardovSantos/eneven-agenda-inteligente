@@ -1,6 +1,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { billingSubscriptions, memberships, plans, tenants } from "@/db/schema";
 import type { Db } from "@/db/types";
+import { effectivePrice } from "./effective-price";
 import { assertBillingConfig } from "./mode";
 import { assertSandboxAccount } from "./sandbox";
 import { validatePendingSubscription } from "./subscription-validation";
@@ -12,10 +13,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * outra assinatura ou tentativa em aberto (de qualquer provedor). Trava por estabelecimento. O provedor
  * fica gravado desde já, para o resto da vida da assinatura.
  */
-export async function reserveSubscription(db: Db, input: { tenantId: string; planId: string; ownerUserId?: string }, provider: "mercadopago" | "stripe") {
+export async function reserveSubscription(db: Db, input: { tenantId: string; planId: string; ownerUserId?: string }, provider: "mercadopago" | "stripe", now: Date = new Date()) {
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.tenantId}))`);
-    const [tenant] = await tx.select({ id: tenants.id, planId: tenants.planId, status: tenants.status, slug: tenants.slug }).from(tenants).where(eq(tenants.id, input.tenantId)).limit(1).for("update");
+    const [tenant] = await tx.select({ id: tenants.id, planId: tenants.planId, status: tenants.status, slug: tenants.slug, trialEndsAt: tenants.trialEndsAt }).from(tenants).where(eq(tenants.id, input.tenantId)).limit(1).for("update");
     if (input.ownerUserId) {
       const [member] = await tx.select({ role: memberships.role }).from(memberships).where(and(eq(memberships.tenantId, input.tenantId), eq(memberships.userId, input.ownerUserId))).limit(1).for("update");
       if (!member || member.role !== "owner") throw new Error("Acesso indisponível.");
@@ -25,8 +26,11 @@ export async function reserveSubscription(db: Db, input: { tenantId: string; pla
     const [existing] = await tx.select({ id: billingSubscriptions.id }).from(billingSubscriptions)
       .where(and(eq(billingSubscriptions.tenantId, input.tenantId), inArray(billingSubscriptions.providerStatus, ["creating", "uncertain", "pending", "authorized", "paused"]))).limit(1);
     if (existing) throw new Error("Já existe uma assinatura ou tentativa em análise.");
-    const [subscription] = await tx.insert(billingSubscriptions).values({ tenantId: input.tenantId, planId: plan.id, provider, priceCents: plan.priceCents, providerStatus: "creating" }).returning({ id: billingSubscriptions.id });
-    return { id: subscription.id, priceCents: plan.priceCents, name: plan.name, slug: tenant.slug };
+    // Preço combinado: o valor da 1ª cobrança (depois do teste grátis, se houver) fica gravado e é o que o provedor confere.
+    const firstChargeAt = tenant.status === "trial" && tenant.trialEndsAt.getTime() > now.getTime() ? tenant.trialEndsAt : now;
+    const price = await effectivePrice(tx, input.tenantId, plan, firstChargeAt);
+    const [subscription] = await tx.insert(billingSubscriptions).values({ tenantId: input.tenantId, planId: plan.id, provider, priceCents: price.priceCents, discountId: price.discountId, providerStatus: "creating" }).returning({ id: billingSubscriptions.id });
+    return { id: subscription.id, priceCents: price.priceCents, name: plan.name, slug: tenant.slug };
   });
 }
 
