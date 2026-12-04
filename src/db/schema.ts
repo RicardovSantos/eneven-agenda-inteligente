@@ -1298,3 +1298,36 @@ export const expenses = pgTable(
     check("expenses_description_check", sql`length(btrim(${t.description})) between 1 and 120`),
   ],
 );
+
+/** Ficha de anamnese: interruptor e modelo de campos do salão (validado em `server/anamnesis`). */
+export const anamnesisSettings = pgTable("anamnesis_settings", {
+  tenantId: uuid("tenant_id")
+    .primaryKey()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  enabled: boolean("enabled").notNull().default(false),
+  fields: jsonb("fields").$type<unknown[]>().notNull().default(sql`'[]'::jsonb`),
+  updatedAt: timestamptz("updated_at").notNull().defaultNow(),
+});
+
+/** Ficha de anamnese de um cliente (uma por cliente). As respostas guardam o rótulo da época. Dado de saúde. */
+export const anamnesisRecords = pgTable(
+  "anamnesis_records",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: tenantIdColumn(),
+    customerId: uuid("customer_id").notNull(),
+    answers: jsonb("answers").$type<unknown[]>().notNull(),
+    consentAt: timestamptz("consent_at").notNull(),
+    filledByUserId: uuid("filled_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+    updatedAt: timestamptz("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    unique("anamnesis_records_customer_unique").on(t.tenantId, t.customerId),
+    foreignKey({
+      name: "anamnesis_records_customer_fk",
+      columns: [t.tenantId, t.customerId],
+      foreignColumns: [customers.tenantId, customers.id],
+    }).onDelete("cascade"),
+  ],
+);

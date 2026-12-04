@@ -1,4 +1,5 @@
 import {
+  ClipboardList,
   Coins,
   Bell,
   CalendarDays,
@@ -47,6 +48,7 @@ export default async function ConfiguracoesPage() {
       <SettingsGroup title="Atendimento">
         <SettingsRow href={`${BASE}/horario`} Icon={Clock} label="Horário de atendimento" description="Dias e horários em que você atende" />
         <SettingsRow href={`${BASE}/regras`} Icon={SlidersHorizontal} label="Regras de agendamento" description="Intervalos, antecedência e cancelamento" />
+        <SettingsRow href={`${BASE}/anamnese`} Icon={ClipboardList} label="Ficha de anamnese" description="Registrar informações de saúde do cliente antes de atender" />
         <SettingsRow href={`${BASE}/sinal`} Icon={Wallet} label="Sinal do agendamento" description="Pedir um sinal por Pix ou cartão para confirmar" />
       </SettingsGroup>
 

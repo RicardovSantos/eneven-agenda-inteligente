@@ -113,14 +113,16 @@ describe("exclusão de conta", () => {
     expect(await db.select().from(users).where(eq(users.id, staff.userId))).toHaveLength(0);
   });
 
-  it("proprietário: apaga também fechamentos, vales, despesas e configurações financeiras", async () => {
-    const { commissionAdvances, commissionClosings, expenses, financeSettings } = await import("@/db/schema");
+  it("proprietário: apaga também fechamentos, vales, despesas, fichas de anamnese e configurações financeiras", async () => {
+    const { anamnesisRecords, anamnesisSettings, commissionAdvances, commissionClosings, expenses, financeSettings } = await import("@/db/schema");
     const booking = await seedBooking(db, tenantId, { status: "completed", chargedCents: 5000, commissionCents: 2000 });
     await db.insert(financeSettings).values({ tenantId, paymentsEnabled: true, commissionsEnabled: true });
     const [closing] = await db.insert(commissionClosings).values({ tenantId, professionalId: booking.professionalId, periodStart: "2030-01-01", periodEnd: "2030-01-31", bookingsCount: 1, grossCents: 5000, commissionCents: 2000, netCents: 2000 }).returning();
     await db.update(bookings).set({ commissionClosingId: closing.id }).where(eq(bookings.id, booking.id));
     await db.insert(commissionAdvances).values({ tenantId, professionalId: booking.professionalId, amountCents: 300, date: "2030-01-05" });
     await db.insert(expenses).values({ tenantId, description: "Aluguel", category: "rent", amountCents: 150000, expenseDate: "2030-01-05" });
+    await db.insert(anamnesisSettings).values({ tenantId, enabled: true, fields: [] });
+    await db.insert(anamnesisRecords).values({ tenantId, customerId: booking.customerId, answers: [], consentAt: new Date() });
 
     await deleteAccount(db, { userId: ownerId, tenantId, confirmation: "EXCLUIR", password: PASSWORD }, { cancelBilling });
 
@@ -128,6 +130,8 @@ describe("exclusão de conta", () => {
     expect(await db.select().from(commissionAdvances)).toHaveLength(0);
     expect(await db.select().from(financeSettings)).toHaveLength(0);
     expect(await db.select().from(expenses)).toHaveLength(0);
+    expect(await db.select().from(anamnesisSettings)).toHaveLength(0);
+    expect(await db.select().from(anamnesisRecords)).toHaveLength(0);
     expect(await db.select().from(bookings)).toHaveLength(0);
   });
 
