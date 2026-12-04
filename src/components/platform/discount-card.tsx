@@ -155,9 +155,9 @@ export function DiscountCard({ tenantId, data }: { tenantId: string; data: Disco
             </span>
           </div>
           <div className={FIELD}>
-            <Label htmlFor="d-duracao" className="text-sm font-semibold">Duração</Label>
+            <Label htmlFor="d-duracao" className="text-sm font-semibold">Duração (conta a partir do 1º pagamento)</Label>
             <Select id="d-duracao" value={durationType} onChange={(e) => setDurationType(e.target.value as "months" | "date")}>
-              <option value="months">Número de cobranças (conta a partir do 1º pagamento)</option>
+              <option value="months">Número de cobranças</option>
               <option value="date">Até uma data</option>
             </Select>
             {durationType === "months" ? (

@@ -233,6 +233,25 @@ Depois de entrar, o menu do painel ganha "Plataforma" (`/admin`): lista de estab
 
 **Depois do deploy:** confira `https://agenda.eneven.com.br/api/health` (`{"status":"ok"}`), o manifest, o cadastro com e-mail de confirmação e a prévia do link no WhatsApp. `/api/health/db` confere o banco (`select 1`, 2 s; `503` se não responder). Cadastre o monitor no UptimeRobot em `/api/health` (e, se quiser, um segundo em `/api/health/db`) e ative o backup diário do banco no Easypanel.
 
+## Situação em 02/12/2026
+
+Conferência feita em 02/12/2026 (Easypanel, site em produção e documentação). Os handoffs dos Planos 5 e 6 em `docs/superpowers/plans/` datam de 30/10/2026 e estão desatualizados: descrevem cobrança bloqueada e notificações inativas, mas hoje cobrança, push, sinal e Google Agenda estão ligados.
+
+**Ligado em produção (`agenda-web`):** `MERCADO_PAGO_LIVE_MODE=true`, `STRIPE_LIVE_MODE=true`, `PUSH_ENABLED=true` (com as três chaves VAPID), `DEPOSIT_ENABLED=true` (sinal, com as variáveis OAuth e do webhook preenchidas), `GOOGLE_CALENDAR_ENABLED=true` e as variáveis do WhatsApp. `/privacidade` (já cita o Pixel da Meta), `/termos`, `/excluir-conta` e `/api/health` respondem 200.
+
+**App Android (Google Play): ainda não foi gerado.** O código do site e o `android/twa/` estão prontos (veja `android/twa/README.md`), mas não existem `.aab`, chave de upload nem projeto Android no notebook, e Java, Android SDK e Bubblewrap não estão instalados. No servidor faltam `ANDROID_APP_PACKAGE` e `ANDROID_APP_SHA256_FINGERPRINTS`, por isso `/.well-known/assetlinks.json` responde 404 (com o app instalado, abriria como aba do navegador). Falta, na ordem: conta de desenvolvedor da Play (conta pessoal exige teste fechado com 12 testadores por 14 dias; conta de organização, que exige CNPJ, é isenta), chave de upload com backup, `bubblewrap update` e `bubblewrap build`, envio do `.aab` com Play App Signing, as duas variáveis no Easypanel e reimplantação, a ficha da loja (prints, gráfico 1024×500, descrições curta e longa, classificação etária, formulário de segurança de dados, conta de teste para a revisão) e o teste no aparelho (notificação no Android 13+ e app sem barra do navegador).
+
+**Campanha de aquisição na Meta** (plano em `plano.campanha.meta.md`): saldo de R$ 140 por Pix desde 29/11/2026 e orçamento de R$ 20 por dia no total, definido no conjunto (a coluna do Gerenciador repete o valor nas três linhas, mas não se soma). Os anúncios A, B e C foram ativados em 02/12/2026; o término está programado para 08/12/2026. Não mexer em público nem orçamento nos 3 primeiros dias e decidir com a tabela do plano depois de cerca de R$ 60 gastos.
+
+**Pendências abertas**
+- **Origem do cadastro:** os botões da landing (`agenda-landing`, fora deste repositório) sobrescrevem as UTMs e o app não guarda a origem. Enquanto isso não for corrigido, contar os cadastros novos da semana em `/admin`.
+- **Teste do produto:** um agendamento real com o lembrete chegando no WhatsApp (modelos `booking_*` ativos; confirmação nasce desligada; lembrete de 2 h exige plano Profissional ou Studio).
+- **Sinal:** teste real com dinheiro (Pix e cartão, desistência e vencimento) e decisão da regra de devolução; aviso ao dono quando um sinal é pago em agendamento cancelado. Veja `docs/sinal-agendamento.md`.
+- **Google Agenda:** confirmar no Google Cloud que a tela de consentimento está em produção e se o escopo exigiu verificação. Veja `docs/google-agenda.md`.
+- **App Meta "Eneven Ads MCP"** (`28665088356445417`, usado pelo MCP de anúncios): criado por casos de uso, sem interruptor de modo; publicá-lo exige verificação da empresa e análise e não é necessário para a campanha. Falta conferir o status de `ads_management` e `ads_read` no caso de uso "Criar e gerenciar anúncios com a API de Marketing" e testar a criação de um anúncio pausado pelo MCP. O ícone de 1024×1024 com fundo transparente está em `marca/icone-meta-1024.png`.
+- **Migração para São Paulo** (Hostinger KVM 2): decidida, não feita. Latência atual de cerca de 217 ms.
+- **Branches:** 12 branches remotas têm commits sem equivalente na `main` (a maior é `claude/funny-ramanujan-ief9lt`, com 13) e precisam de revisão; as demais já foram integradas e podem ser apagadas. Atualizar os handoffs dos Planos 5 e 6.
+
 ## Documentação
 
 - Documento de projeto: [docs/superpowers/specs/2026-10-24-eneven-agenda-inteligente-design.md](docs/superpowers/specs/2026-10-24-eneven-agenda-inteligente-design.md)
