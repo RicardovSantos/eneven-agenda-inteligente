@@ -882,6 +882,8 @@ export const billingDiscounts = pgTable("billing_discounts", {
   /** Início do período da 1ª cobrança com desconto; preenchido quando ela é paga. */
   firstChargeAt: timestamptz("first_charge_at"),
   endsAt: timestamptz("ends_at"),
+  /** Reserva do e-mail "o preço combinado termina em breve": um por desconto, nunca repetido sozinho. */
+  endingNoticeAt: timestamptz("ending_notice_at"),
   status: text("status").notNull().default("active"),
   reason: text("reason").notNull(),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),

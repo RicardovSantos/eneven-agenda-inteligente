@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import { auditLog, billingDiscounts, plans, tenants } from "@/db/schema";
 import type { Db } from "@/db/types";
 import { activeDiscount, PRICE_FLOOR_CENTS } from "./effective-price";
@@ -109,4 +109,35 @@ export async function expireDiscounts(db: Db, now = new Date()): Promise<number>
 export async function discountEndedByPlanChange(db: Pick<Db, "select">, tenantId: string, targetPlanId: string) {
   const discount = await activeDiscount(db, tenantId);
   return discount && discount.kind === "fixed_price" && discount.planId !== targetPlanId ? discount : null;
+}
+
+const NOTICE_DAYS = 15;
+
+/**
+ * E-mail ao dono 15 dias antes do fim do preço combinado. Reserva antes de enviar (um por desconto):
+ * se o envio falhar, fica registrado como incerto e não é repetido sozinho.
+ */
+export async function processDiscountEndingNotices(
+  db: Db,
+  send: (tenantId: string, info: { kind: "fixed_price" | "percent"; value: number; endsAt: Date }) => Promise<void>,
+  now = new Date(),
+): Promise<{ sent: number; uncertain: number }> {
+  const result = { sent: 0, uncertain: 0 };
+  const candidates = await db.select({ id: billingDiscounts.id }).from(billingDiscounts).where(and(
+    eq(billingDiscounts.status, "active"), isNull(billingDiscounts.endingNoticeAt),
+    gt(billingDiscounts.endsAt, now), lte(billingDiscounts.endsAt, new Date(now.getTime() + NOTICE_DAYS * 86_400_000)),
+  )).limit(100);
+  for (const candidate of candidates) {
+    const [reserved] = await db.update(billingDiscounts).set({ endingNoticeAt: now })
+      .where(and(eq(billingDiscounts.id, candidate.id), eq(billingDiscounts.status, "active"), isNull(billingDiscounts.endingNoticeAt)))
+      .returning({ tenantId: billingDiscounts.tenantId, kind: billingDiscounts.kind, value: billingDiscounts.value, endsAt: billingDiscounts.endsAt });
+    if (!reserved?.endsAt) continue;
+    try {
+      await send(reserved.tenantId, { kind: reserved.kind as "fixed_price" | "percent", value: reserved.value, endsAt: reserved.endsAt });
+      result.sent++;
+    } catch {
+      result.uncertain++;
+    }
+  }
+  return result;
 }

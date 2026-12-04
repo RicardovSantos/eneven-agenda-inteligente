@@ -84,3 +84,15 @@ export function sendChargeOverdueNotice(db: Db, tenantId: string): Promise<void>
     html: `<p>Olá!</p><p>O mês pago de <strong>${safeName}</strong> terminou. Você ainda tem 7 dias para pagar sem perder o acesso aos agendamentos.</p><p><a href="${link}">Gerar Pix ou boleto</a></p>`,
   }));
 }
+
+/** O preço combinado termina em breve: avisa o dono quanto passa a pagar e quando. */
+export function sendDiscountEndingNotice(db: Db, tenantId: string, endsAt: Date, planPriceLabel: string): Promise<void> {
+  return sendToOwners(db, tenantId, ({ name, safeName, link, timezone }) => {
+    const date = new Intl.DateTimeFormat("pt-BR", { dateStyle: "long", timeZone: timezone }).format(endsAt);
+    return {
+      subject: `Seu preço especial termina em ${date}: ${name}`,
+      text: `Olá! O preço especial da assinatura de ${name} vai até ${date}. Depois disso, a cobrança volta ao preço do plano (${planPriceLabel}/mês). Veja o plano: ${link}`,
+      html: `<p>Olá!</p><p>O preço especial da assinatura de <strong>${safeName}</strong> vai até <strong>${date}</strong>. Depois disso, a cobrança volta ao preço do plano (<strong>${planPriceLabel}/mês</strong>).</p><p><a href="${link}">Ver o plano</a></p>`,
+    };
+  });
+}

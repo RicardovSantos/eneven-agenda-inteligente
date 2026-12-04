@@ -1,14 +1,17 @@
+import { eq } from "drizzle-orm";
+import { plans as plansTable, tenants } from "@/db/schema";
 import type { Db } from "@/db/types";
+import { formatBRL } from "@/lib/format";
 import { applyCancelledExpiry } from "./cancel-expiry";
 import { applyScheduledPlanChanges } from "./change-plan";
-import { expireDiscounts } from "./discounts";
+import { expireDiscounts, processDiscountEndingNotices } from "./discounts";
 import { syncDiscountedPrices } from "./discount-sync";
 import { billingAccessEnabled, billingConfig } from "./mode";
 import { getStripe } from "./stripe/client";
 import { stripeConfig, stripeLiveEnabled } from "./stripe/config";
 import { processStripeEvents } from "./stripe/events";
 import { runChargeCycle } from "./charge-cycle";
-import { sendChargeOverdueNotice, sendOwnerBillingNotice, sendRenewalNotice, sendTrialNotice } from "./owner-notice";
+import { sendChargeOverdueNotice, sendDiscountEndingNotice, sendOwnerBillingNotice, sendRenewalNotice, sendTrialNotice } from "./owner-notice";
 import { processPaymentEvents } from "./process-events";
 import { reconcileDueBillingAccess } from "./reconcile-due-access";
 import { refreshPendingStripeSubscriptions, refreshPendingSubscriptions } from "./refresh-pending";
@@ -45,10 +48,14 @@ export async function runBillingCycle(db: Db, now = new Date()) {
   const plans = await applyScheduledPlanChanges(db, mercadoPago, now);
   // Depois da troca de plano: o valor no cartão acompanha o preço combinado que começa ou termina antes da próxima cobrança.
   const discounts = { expired: await expireDiscounts(db, now), ...(await syncDiscountedPrices(db, mercadoPago, now)) };
+  const discountNotices = await processDiscountEndingNotices(db, async (tenantId, info) => {
+    const [row] = await db.select({ priceCents: plansTable.priceCents }).from(tenants).innerJoin(plansTable, eq(plansTable.id, tenants.planId)).where(eq(tenants.id, tenantId)).limit(1);
+    await sendDiscountEndingNotice(db, tenantId, info.endsAt, formatBRL(row?.priceCents ?? 0));
+  }, now);
   const trial = await processTrialNotices(db, (tenantId, kind, endsAt) => sendTrialNotice(db, tenantId, kind, endsAt), { now });
   const charges = await runChargeCycle(db, {
     renewal: (tenantId, periodEnd) => sendRenewalNotice(db, tenantId, periodEnd),
     overdue: (tenantId) => sendChargeOverdueNotice(db, tenantId),
   }, now);
-  return { pending, events, due, cancelled, notices, trial, plans, discounts, charges };
+  return { pending, events, due, cancelled, notices, trial, plans, discounts: { ...discounts, notices: discountNotices }, charges };
 }
