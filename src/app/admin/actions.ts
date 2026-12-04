@@ -7,6 +7,9 @@ import { getDb } from "@/db/client";
 import type { Db } from "@/db/types";
 import { SESSION_COOKIE } from "@/server/auth/cookie-names";
 import { requireSuperAdminSession } from "@/server/auth/guard";
+import { billingConfig } from "@/server/billing/mode";
+import { syncTenantPrice } from "@/server/billing/discount-sync";
+import { DiscountError, endActiveDiscount, grantDiscount } from "@/server/billing/discounts";
 import {
   activateTenant,
   blockTenant,
@@ -45,6 +48,7 @@ async function adminContext(): Promise<AdminContext> {
 }
 
 function failure(error: unknown, label: string): AdminActionResult {
+  if (error instanceof DiscountError) return { ok: false, error: error.message };
   if (error instanceof PlatformError) {
     return { ok: false, error: error.message, fieldErrors: error.fieldErrors };
   }
@@ -173,4 +177,34 @@ export async function leaveSupportAction(): Promise<AdminActionResult> {
     return failure(error, "voltar à plataforma");
   }
   redirect(ctx.tenantId ? `/admin/estabelecimentos/${ctx.tenantId}` : "/admin");
+}
+
+/**
+ * Preço combinado de um estabelecimento (fixo ou percentual, por N cobranças ou até uma data). Valida tudo no
+ * servidor; depois tenta acertar o valor do cartão na hora (se falhar, o ciclo de cobrança resolve).
+ */
+export async function grantDiscountAction(tenantId: string, input: unknown): Promise<AdminActionResult> {
+  return run("conceder preço combinado", "Preço combinado salvo", async ({ db, actor }) => {
+    const raw = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
+    const endsAtText = typeof raw.endsAt === "string" && raw.endsAt ? raw.endsAt : null;
+    // A data escolhida vale até o fim desse dia, no fuso de Brasília.
+    const endsAt = endsAtText && /^\d{4}-\d{2}-\d{2}$/.test(endsAtText) ? new Date(`${endsAtText}T23:59:59-03:00`) : null;
+    if (endsAtText && !endsAt) throw new DiscountError("Data de fim inválida.");
+    await grantDiscount(db, {
+      tenantId: String(tenantId), actorUserId: actor.userId,
+      kind: raw.kind === "percent" ? "percent" : "fixed_price",
+      value: Number(raw.value), months: endsAt ? null : Number(raw.months), endsAt,
+      reason: String(raw.reason ?? ""), replace: raw.replace === true,
+    });
+    await syncTenantPrice(db, String(tenantId), billingConfig()).catch(() => undefined);
+  });
+}
+
+/** Encerra o preço combinado ativo; o cartão volta ao preço do plano (na hora, se der, ou no próximo ciclo). */
+export async function endDiscountAction(tenantId: string): Promise<AdminActionResult> {
+  return run("encerrar preço combinado", "Preço combinado encerrado", async ({ db, actor }) => {
+    const ended = await endActiveDiscount(db, { tenantId: String(tenantId), reason: "revoked", actorUserId: actor.userId });
+    if (!ended) throw new DiscountError("Não há preço combinado ativo.");
+    await syncTenantPrice(db, String(tenantId), billingConfig()).catch(() => undefined);
+  });
 }

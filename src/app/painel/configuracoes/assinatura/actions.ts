@@ -97,7 +97,7 @@ export async function changePlanAction(form: FormData): Promise<void> {
   if (actor.support) throw new Error("Indisponível no modo suporte.");
   const planId = form.get("planId");
   if (typeof planId !== "string") throw new Error("Plano inválido.");
-  await changePlan(await getDb(), { tenantId: actor.tenantId, ownerUserId: actor.userId, planId }, billingConfig());
+  await changePlan(await getDb(), { tenantId: actor.tenantId, ownerUserId: actor.userId, planId, confirmDiscountEnds: form.get("confirmDiscountEnds") === "on" }, billingConfig());
   revalidatePath("/painel", "layout");
 }
 

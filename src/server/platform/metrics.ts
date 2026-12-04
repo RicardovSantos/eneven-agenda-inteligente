@@ -1,11 +1,12 @@
 import { and, count, eq, gt, gte, isNotNull, lte, ne, or, sql } from "drizzle-orm";
-import { bookings, plans, tenants } from "@/db/schema";
+import { billingDiscounts, bookings, plans, tenants } from "@/db/schema";
+import { PRICE_FLOOR_CENTS } from "@/server/billing/effective-price";
 import type { Db } from "@/db/types";
 
 const DAY_MS = 86_400_000;
 
 export type PlatformMetrics = {
-  /** Soma dos preços (centavos) dos planos dos estabelecimentos `active`. */
+  /** Soma dos preços efetivos (centavos, com o preço combinado de hoje) dos estabelecimentos `active`. */
   mrrCents: number;
   activeCount: number;
   /** Testes em andamento (`trial` com prazo no futuro). */
@@ -30,13 +31,25 @@ export async function getPlatformMetrics(
   const in7Days = new Date(now.getTime() + 7 * DAY_MS);
   const since = new Date(now.getTime() - 30 * DAY_MS);
 
+  // Mesma regra de `applyDiscount`: o fixo só vale no plano combinado, o percentual vale em qualquer um, nunca acima do
+  // preço do plano nem abaixo do piso. Um desconto já vencido (`ends_at` no passado) não conta.
+  const effectivePrice = sql<number>`case
+    when ${billingDiscounts.id} is null then ${plans.priceCents}
+    when ${billingDiscounts.kind} = 'fixed_price' and ${billingDiscounts.planId} = ${plans.id} then least(${plans.priceCents}, greatest(${PRICE_FLOOR_CENTS}, ${billingDiscounts.value}))
+    when ${billingDiscounts.kind} = 'percent' then least(${plans.priceCents}, greatest(${PRICE_FLOOR_CENTS}, floor((${plans.priceCents} * (100 - ${billingDiscounts.value}) + 50) / 100)))
+    else ${plans.priceCents} end`;
   const [mrr] = await db
     .select({
-      total: sql<number>`coalesce(sum(${plans.priceCents}), 0)::int`,
+      total: sql<number>`coalesce(sum(${effectivePrice}), 0)::int`,
       activeCount: count(),
     })
     .from(tenants)
     .innerJoin(plans, eq(plans.id, tenants.planId))
+    .leftJoin(billingDiscounts, and(
+      eq(billingDiscounts.tenantId, tenants.id),
+      eq(billingDiscounts.status, "active"),
+      or(sql`${billingDiscounts.endsAt} is null`, gt(billingDiscounts.endsAt, now)),
+    ))
     .where(eq(tenants.status, "active"));
 
   const [trials] = await db
