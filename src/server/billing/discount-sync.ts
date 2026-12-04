@@ -66,7 +66,7 @@ async function recordLateSync(db: Db, subscription: Subscription, next: Date, no
     gte(auditLog.createdAt, new Date(now.getTime() - DAY)), sql`${auditLog.details}->>'subscriptionId' = ${subscription.id}`,
   )).limit(1);
   if (recent) return;
-  await db.insert(auditLog).values({ tenantId: subscription.tenantId, action: "billing.price_sync_late", details: { subscriptionId: subscription.id, nextChargeAt: next.toISOString() } });
+  await db.insert(auditLog).values({ tenantId: subscription.tenantId, action: "billing.price_sync_late", details: { subscriptionId: subscription.id, nextChargeAt: next.toISOString() }, createdAt: now });
 }
 
 /** Cartão do estabelecimento, logo depois de conceder ou encerrar um desconto (melhor esforço; o ciclo resolve o resto). */
