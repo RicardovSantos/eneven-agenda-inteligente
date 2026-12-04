@@ -6,7 +6,9 @@ Este documento é só o plano (decidido por Ricardo em 04-12-2026 como **planeja
 
 ## 1. O que o dono vê
 - Em Configurações → Mensagens WhatsApp, um sexto cartão **"Parabéns de aniversário"** (interruptor Ativado/Desativado, salva na hora, como os outros cinco). Desligado por padrão.
-- Ligado, o cartão abre uma escolha, também salva na hora: **Só parabéns** · **Parabéns + 5% de desconto** · **Parabéns + 10% de desconto**. Embaixo, a prévia do texto que o cliente recebe.
+- **Ao ligar pela primeira vez**, abre a janela **"Mensagem de marketing: cobrada à parte"**. Ela diz, em linguagem simples, que o parabéns com oferta é uma mensagem de marketing da Meta, que **não está incluída na mensalidade nem na franquia**, quanto custa cada envio (valor em reais, definido por Ricardo) e como é cobrado, que só recebe quem autorizou, e que o desconto é do próprio salão. O dono marca **"Li e aceito"** e só então o cartão liga (ver 3.2).
+- Ligado, o cartão abre a escolha do desconto, também salva na hora: **Só parabéns** ou **Parabéns com desconto**, e neste caso o **dono escolhe o percentual**: atalhos de 5%, 10%, 15% e 20% e um campo **"Outro"** (número inteiro de 1 a 50). Embaixo, a prévia do texto que o cliente recebe, já com o percentual e a validade.
+- O cartão mostra o **preço por mensagem** e o **gasto do mês** ("12 parabéns enviados · R$ X").
 - Uma linha de contexto: "X de Y clientes com aniversário cadastrado autorizaram receber" (ver decisão 1).
 - Na ficha do cliente e na tela Aniversariantes, quem recebeu ganha uma etiqueta: "Parabéns enviado em 10/12 · 10% até 25/12 (conferir documento)". É o que a recepção olha na hora de cobrar.
 
@@ -17,24 +19,31 @@ Um envio por cliente por ano, **às 9h no fuso do estabelecimento**, no dia do a
 - **Com desconto** (modelo `birthday_discount`): "Olá, {{1}}! Feliz aniversário! O {{2}} preparou um presente: {{3}}% de desconto nos atendimentos até {{4}}. Para usar, apresente um documento com a sua data de nascimento no atendimento."
 - Os dois levam o botão **"Não quero receber"** (descadastro).
 - **Validade:** data do envio + 15 dias, contada no fuso do estabelecimento e inclusive (enviado em 10/12, vale até 25/12). A data sai escrita na própria mensagem.
+- Quem recebe o desconto vê o percentual que **o dono escolheu** (qualquer valor de 1 a 50, não só 5% e 10%).
 - **O desconto não é automático.** A recepção confere o documento e digita o valor cobrado no "Atendido" (7B). O app só mostra o aviso e a validade.
 
 ## 3. Decisões que preciso de você
 Cada uma tem a minha recomendação; o plano segue por ela se você não disser o contrário.
 
 1. **Quem recebe: só quem autorizou (recomendado) ou todos com aniversário cadastrado?** Hoje a política e os termos dizem que as mensagens são só de agendamento e que o salão nunca usa isso para propaganda; nenhum cliente consentiu com ofertas. A Meta também exige autorização prévia para mensagens de marketing, e a LGPD pede consentimento claro. Recomendo **autorização explícita** (detalhes na seção 5). O custo é o alcance: no começo ninguém terá autorizado; o número cresce conforme o dono marca na ficha e o cliente marca no formulário público.
-2. **Custo (decidido por Ricardo em 04-12-2026).** O parabéns, e principalmente o com desconto, é mensagem de **marketing** na Meta: R$ 0,3217 por mensagem entregue no Brasil, contra R$ 0,035 das de utilidade (cerca de 9 vezes mais; valores de outubro de 2026 vindos de pesquisa na web, a confirmar na tabela oficial da Meta antes de lançar; podem ter impostos). Um salão com 40 aniversariantes autorizados no mês custa cerca de R$ 12,87 de Meta, contra R$ 39,90 do plano Essencial. **Decisão: só nos planos Profissional e Studio** (mesmo precedente do lembrete de 2 h; no Essencial o cartão aparece travado, com o aviso do plano). Cada envio **conta 1 na franquia do mês**, e o painel `/admin/whatsapp` passa a mostrar o custo de marketing **separado**, com a tarifa certa (hoje o cálculo usa R$ 0,035 para tudo). Ficou em aberto, para depois, repassar esse custo ao estabelecimento (ver 3.1).
-3. **Percentuais.** Só 5% e 10% (como você disse), ou também 15% e 20%? Recomendo só **5% e 10%**: cada percentual é um número diferente no texto, mas o modelo é um só, então acrescentar depois é trivial.
+2. **Custo (decidido por Ricardo em 04-12-2026).** O parabéns, e principalmente o com desconto, é mensagem de **marketing** na Meta: R$ 0,3217 por mensagem entregue no Brasil, contra R$ 0,035 das de utilidade (cerca de 9 vezes mais; valores de outubro de 2026 vindos de pesquisa na web, a confirmar na tabela oficial da Meta antes de lançar; podem ter impostos). Um salão com 40 aniversariantes autorizados no mês custa cerca de R$ 12,87 de Meta, contra R$ 39,90 do plano Essencial. **Decisão: só nos planos Profissional e Studio** (mesmo precedente do lembrete de 2 h; no Essencial o cartão aparece travado, com o aviso do plano). **Atualização (Ricardo, 04-12-2026):** o custo é **cobrado à parte do estabelecimento**, com aceite de termo na ativação (ver 3.1 e 3.2). Por ser cobrado à parte, o parabéns **não consome a franquia mensal do plano** (a franquia é das mensagens de utilidade); ele continua contando no limite diário de 250 da Meta. O painel `/admin/whatsapp` passa a mostrar o custo de marketing **separado**, com a tarifa certa (hoje o cálculo usa R$ 0,035 para tudo).
+3. **Percentuais (decidido por Ricardo em 04-12-2026).** O dono escolhe o percentual na ativação do cartão: atalhos de 5%, 10%, 15% e 20% e um campo livre. **Recomendo teto de 50%** e só números inteiros, para evitar um erro de digitação (por exemplo 100) virar promessa ao cliente. O modelo da Meta é um só, com o percentual como variável. O percentual fica congelado em cada envio já enfileirado.
 4. **Atraso.** Se o servidor ficar fora do ar no aniversário, o parabéns ainda sai no **dia seguinte**; depois disso é descartado (parabéns atrasado em dias é estranho, e o desconto valeria 15 dias a partir de um envio tardio).
 5. **Quem liga a função num salão que já tem clientes:** nunca retroativo. Só recebem os aniversários que caem **a partir do dia em que o dono ligou**.
 
-### 3.1 Ideia para pensar depois: repassar o custo ao estabelecimento
-Sugestão de Ricardo: como o parabéns é um serviço **não essencial, de marketing**, o custo da Meta (cerca de R$ 0,32 por mensagem) poderia ser repassado a quem usa, em vez de sair da margem do plano. Nada disso entra na primeira versão; fica registrado para decidir antes de abrir o recurso para muitos salões. Caminhos possíveis:
-- **Pacote incluso + excedente:** cada plano traz uma quantidade de parabéns por mês (por exemplo 20 no Profissional e 50 no Studio) e o que passar é cobrado por unidade, na fatura do mês seguinte.
-- **Saldo pré-pago de marketing:** o dono compra créditos (Pix ou cartão, já existem no app) e cada envio consome o saldo; sem saldo, o parabéns não sai e o painel avisa.
-- **Taxa fixa do recurso:** um valor mensal pela função ligada, calculado sobre o uso médio esperado.
-- **Repasse a preço de custo + margem pequena**, mostrado no cartão ("cada parabéns custa R$ X") para o dono decidir com clareza se compensa.
-Pontos a decidir: se cobra por envio ou por entrega (a Meta cobra só o entregue), como entra na cobrança já existente (Mercado Pago e Stripe, cartão e Pix avulso), e como mostrar o gasto do mês no cartão. A primeira versão já deixa o terreno pronto: cada parabéns fica registrado separado na fila e em `whatsapp_messages` (`template_type`), então dá para somar quantos foram enviados no mês por estabelecimento.
+### 3.1 Cobrança à parte (decidido) e como cobrar (a decidir)
+Ricardo decidiu que o custo é do estabelecimento: o parabéns é um serviço **não essencial, de marketing**, avisado na ativação e **aceito em termo**. O que falta decidir é o **mecanismo**:
+- **Saldo pré-pago de marketing (recomendado):** o dono compra créditos (Pix, que o app já sabe gerar) e cada envio consome o saldo; **sem saldo, o parabéns não sai** e o painel avisa. Não existe fatura de surpresa nem inadimplência, e o risco de a Eneven pagar a Meta e não receber é zero. O cartão mostra o saldo e o gasto do mês.
+- **Pós-pago na fatura do mês seguinte:** soma o mês e cobra depois. Mais cômodo para o dono, mas a Eneven adianta o dinheiro e precisa tratar quem não paga; também esbarra no fato de a cobrança do plano ser um cartão recorrente ou um Pix de um mês por vez.
+- **Pacote incluso + excedente**, **taxa fixa do recurso** ou **repasse a preço de custo com margem**: variações; o preço por mensagem é uma decisão de Ricardo (custo da Meta mais uma margem), e entra no termo.
+Pontos a decidir: o **preço por mensagem cobrado do dono** (a Meta cobra R$ 0,3217 por mensagem **entregue**, então cobrar só as entregues é mais justo, mas exige esperar o status de entrega); se a mensagem recusada pela Meta devolve o crédito (sim, recomendo); e se o saldo vence.
+Detalhe técnico: a tabela `billing_charges` é do **plano** (cada linha compra um mês de acesso, com `plan_id` e período), então os créditos precisam de **tabelas próprias** (saldo e lançamentos, com RLS) reaproveitando o jeito de gerar Pix e conciliar do pagamento do plano. Por ser uma parte grande e de dinheiro, vira a **PR 9B**, depois da PR 9A (ver seção 9).
+
+### 3.2 Termo de marketing na ativação
+- Texto curto e próprio: o que é a mensagem de marketing, que é **cobrada à parte** a R$ X por mensagem (valor vigente), como é cobrada (a decidir em 3.1), que só envia a clientes que autorizaram, que o estabelecimento é o controlador dos dados e responsável pelo desconto que oferece, e que pode desligar a qualquer momento.
+- Fica registrado: **quem aceitou** (usuário proprietário), **quando**, a **versão do termo** e o **preço por mensagem** que valia. Mudou o texto ou o preço: o cartão pede **novo aceite** antes de seguir enviando; enquanto isso, o parabéns **não sai**.
+- Só o **proprietário** liga e aceita. Em modo suporte não liga.
+- O servidor **recusa ligar sem aceite**, mesmo se alguém chamar a ação direto.
 
 ## 4. Como funciona por dentro
 Reaproveita o que já existe e é testado: fila `whatsapp_queue`, reserva de franquia antes do envio, "incerto exige revisão" em `/admin/whatsapp`, relógio de 5 min, `whatsapp_messages`, webhook.
@@ -42,10 +51,13 @@ Reaproveita o que já existe e é testado: fila `whatsapp_queue`, reserva de fra
 - **Fila.** Hoje cada item da fila é de um agendamento (`booking_id` obrigatório, com chave composta para `bookings`). Para o parabéns: `booking_id` passa a aceitar nulo, entra `customer_id` (chave composta para `customers`, cascata) e uma restrição garante "ou agendamento, ou cliente". A chave de não duplicar (`tenant, booking, template, event_key`) não vale para nulo, então entra uma segunda, parcial: **`(tenant_id, customer_id, template_type, event_key)` onde `booking_id` é nulo**, com `event_key = "2026"` (o ano). Um parabéns por cliente por ano, mesmo se o ciclo rodar duas vezes ou o dono trocar de "só parabéns" para "com desconto" no mesmo dia.
 - **Enumeração `whatsapp_template_type`** ganha `birthday_greeting` e `birthday_discount`.
 - **Agendador** novo (`server/whatsapp/birthday-scheduler.ts`), chamado em `runWhatsAppCycle` junto com os lembretes: para cada estabelecimento com a função ligada, no fuso dele, às 9h ou depois (até o fim do dia seguinte), acha clientes com aniversário hoje (`birthdayOffset`, já existente), autorizados, sem descadastro, sem envio no ano, e enfileira. Congela na fila o **percentual e a validade** daquele envio (colunas `discount_percent` e `valid_until` no item), para mudar a configuração depois não alterar mensagens já agendadas.
-- **Worker** (`queue.ts`, `reserveNext`): ramo para itens sem agendamento. Reutiliza a conferência de estabelecimento ativo, plano, franquia mensal e limite diário de 250 da Meta; antes do envio **reconfere** que a função continua ligada, que o cliente ainda está autorizado e que ninguém descadastrou. É o trecho mais sensível do app de mensagens, então a mudança é pequena e coberta por testes antes de qualquer outra coisa.
+- **Worker** (`queue.ts`, `reserveNext`): ramo para itens sem agendamento. Reutiliza a conferência de estabelecimento ativo, plano (Profissional ou Studio), limite diário de 250 da Meta, aceite vigente do termo e, quando a cobrança estiver pronta (PR 9B), saldo; **não consome a franquia mensal** (a contagem da franquia passa a ignorar os tipos de parabéns); antes do envio **reconfere** que a função continua ligada, que o cliente ainda está autorizado e que ninguém descadastrou. É o trecho mais sensível do app de mensagens, então a mudança é pequena e coberta por testes antes de qualquer outra coisa.
 - **Modelos** em `templates.ts` (`buildTemplatePayload`), com o botão de descadastro (payload `OPTOUT:<id do item>:<token>`).
 - **Descadastro.** `interactive-actions.ts` trata `OPTOUT`: confere o token e o telefone remetente (mesma regra de hoje), marca o cliente como "não quer receber" e responde com um texto de confirmação. Vale para todas as mensagens de marketing desse estabelecimento, e o dono vê o estado na ficha.
 - **Histórico.** `whatsapp_messages` já guarda o envio; a etiqueta da ficha lê o item da fila/mensagem (percentual e validade), sem tabela nova.
+
+### 4.1 Dados da configuração
+Colunas novas em `tenant_notification_settings`: `birthday_enabled` (padrão falso), `birthday_discount_percent` (nulo = só parabéns; 1 a 50), `birthday_terms_version`, `birthday_terms_accepted_at`, `birthday_terms_accepted_by` (usuário), `birthday_terms_price_cents` (preço por mensagem aceito). O cartão só vale se o aceite corresponde à versão vigente do termo.
 
 ## 5. Autorização (opt-in) — dados
 Em `customers`: `birthday_opt_in_at timestamptz` (quando autorizou, nulo = não autorizou) e `marketing_opt_out_at timestamptz` (descadastro; vence a autorização).
@@ -74,6 +86,7 @@ Em `customers`: `birthday_opt_in_at timestamptz` (quando autorizou, nulo = não 
 
 ## 8. Testes
 - **Unidade (PGlite):** quem entra (aniversário hoje, 29/02, autorizado, sem descadastro, função ligada); um envio por ano mesmo com dois ciclos; não retroativo; janela de atraso (hoje e dia seguinte, depois descarta); 9h no fuso do estabelecimento; validade de 15 dias inclusive e virada de mês/ano; percentual e validade congelados no enfileiramento; troca de "só parabéns" para "com desconto" entre dois ciclos; plano Essencial bloqueado (decidido: só Profissional e Studio), tanto ao ligar o cartão quanto no worker; franquia e limite diário; revalidação no worker (função desligada ou descadastro depois de enfileirar); `OPTOUT` com token inválido e com telefone diferente; isolamento entre salões.
+- **Percentual e termo:** percentual de 1 a 50 inteiro (0, 51, 5,5 e texto são recusados); sem aceite o servidor recusa ligar; aceite grava usuário, data, versão e preço; versão ou preço novo exige novo aceite e, até lá, nada sai; recepção, profissional e modo suporte não ligam; o parabéns **não conta na franquia** do plano mas conta no limite diário da Meta.
 - **Modelos:** `buildTemplatePayload` dos dois, com os parâmetros na ordem certa e o botão.
 - **Postgres real (`test:pg`):** a restrição "ou agendamento, ou cliente", a chave parcial de não duplicar e a RLS.
 - **Exportação e exclusão de conta:** colunas novas.
@@ -81,12 +94,17 @@ Em `customers`: `birthday_opt_in_at timestamptz` (quando autorizou, nulo = não 
 - **Capturas** em celular, computador e modo escuro do cartão, da ficha e da página pública.
 - **Teste real antes de liberar:** um cliente de teste com o número de Ricardo, aniversário no dia, nos dois modos (só parabéns e com desconto), depois conferir a mensagem, a validade escrita, o botão de descadastro e o custo em `/admin/whatsapp`.
 
-## 9. Etapas (uma PR só, na ordem)
+## 9. Etapas (duas PRs, na ordem)
+**PR 9A: o parabéns**
 1. Migração, tipos, modelos e botão (puro, sem envio ainda).
-2. Opt-in e descadastro (formulário público, ficha, webhook) — nada sai ainda, mas já se junta autorização.
+2. Opt-in e descadastro (formulário público, ficha, webhook): nada sai ainda, mas já se junta autorização.
 3. Agendador e worker com a fila generalizada (a parte de risco).
-4. Cartão em Mensagens, etiquetas, admin e textos legais.
-5. Testes, capturas, leitura do fluxo, README. Criação dos modelos na Meta e teste real só depois do merge, com o cartão desligado em produção até a aprovação.
+4. Cartão em Mensagens com a escolha do percentual, o termo de aceite, as etiquetas, o admin com custo separado e os textos legais.
+5. Testes, capturas, leitura do fluxo, README.
+
+**PR 9B: a cobrança à parte** (saldo pré-pago ou o mecanismo decidido em 3.1): tabelas de saldo e lançamentos, compra de créditos por Pix, consumo a cada envio entregue, devolução em falha, tela de saldo no cartão, aviso de saldo baixo, testes de dinheiro (idempotência, conciliação, saldo nunca negativo).
+
+**Liberação:** a 9A pode ser mesclada, mas o recurso **fica fechado para os estabelecimentos** (só o salão de teste de Ricardo) **até a 9B estar no ar**, porque cobrar à parte sem poder cobrar seria pagar a Meta do próprio bolso. Os modelos da Meta são criados e o teste real feito depois do merge da 9A.
 
 ## 10. Riscos
 - **Mexer na fila de envio**: é o código que já protege franquia e envio incerto. Mitigação: ramo isolado, suíte atual intacta e nova por cima.
