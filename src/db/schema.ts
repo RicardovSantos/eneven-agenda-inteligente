@@ -861,6 +861,49 @@ export const billingWebhookEvents = pgTable("billing_webhook_events", {
   check("billing_webhook_events_topic_check", sql`${t.topic} in ('payment', 'subscription_preapproval', 'subscription_authorized_payment', 'stripe_event')`),
 ]);
 
+/**
+ * Preço combinado (admin) ou cupom resgatado: o desconto de um estabelecimento. Só um fica `active` por
+ * estabelecimento. A cobrança nunca lê isto direto: `effectivePrice` calcula o valor e ele é gravado como
+ * foto em `billing_subscriptions.price_cents` / `billing_charges.amount_cents`, que é o que se confere.
+ */
+export const billingDiscounts = pgTable("billing_discounts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: tenantIdColumn(),
+  /** `admin` (preço combinado) ou `coupon` (resgatado pelo dono; entra no 10B). */
+  source: text("source").notNull(),
+  /** Cupom que originou o desconto (a chave estrangeira entra com a tabela de cupons, no 10B). */
+  couponId: uuid("coupon_id"),
+  /** `fixed_price` (valor em centavos, só para um plano) ou `percent` (1 a 90). */
+  kind: text("kind").notNull(),
+  value: integer("value").notNull(),
+  planId: uuid("plan_id").references(() => plans.id, { onDelete: "restrict" }),
+  /** Quantas cobranças têm desconto (1 a 36); nulo quando o admin escolheu uma data de fim. */
+  months: integer("months"),
+  /** Início do período da 1ª cobrança com desconto; preenchido quando ela é paga. */
+  firstChargeAt: timestamptz("first_charge_at"),
+  endsAt: timestamptz("ends_at"),
+  status: text("status").notNull().default("active"),
+  reason: text("reason").notNull(),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamptz("created_at").notNull().defaultNow(),
+  endedAt: timestamptz("ended_at"),
+  /** `expired` | `revoked` | `plan_changed` | `replaced`. */
+  endedReason: text("ended_reason"),
+}, (t) => [
+  unique("billing_discounts_tenant_id_id_unique").on(t.tenantId, t.id),
+  index("billing_discounts_tenant_idx").on(t.tenantId, t.createdAt),
+  // Um desconto ativo por estabelecimento, à prova de corrida.
+  uniqueIndex("billing_discounts_one_active_idx").on(t.tenantId).where(sql`${t.status} = 'active'`),
+  check("billing_discounts_source_check", sql`${t.source} in ('admin', 'coupon')`),
+  check("billing_discounts_kind_check", sql`${t.kind} in ('fixed_price', 'percent')`),
+  check("billing_discounts_status_check", sql`${t.status} in ('active', 'ended', 'revoked')`),
+  check("billing_discounts_value_check", sql`${t.value} > 0 and (${t.kind} <> 'percent' or ${t.value} <= 90)`),
+  check("billing_discounts_fixed_plan_check", sql`${t.kind} <> 'fixed_price' or ${t.planId} is not null`),
+  check("billing_discounts_months_check", sql`${t.months} is null or (${t.months} between 1 and 36)`),
+  check("billing_discounts_duration_check", sql`${t.months} is not null or ${t.endsAt} is not null`),
+  check("billing_discounts_ended_reason_check", sql`${t.endedReason} is null or ${t.endedReason} in ('expired', 'revoked', 'plan_changed', 'replaced')`),
+]);
+
 /** Assinaturas vinculadas a um estabelecimento, sem armazenar dados de cartão. */
 export const billingSubscriptions = pgTable("billing_subscriptions", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -879,6 +922,8 @@ export const billingSubscriptions = pgTable("billing_subscriptions", {
   accessUntil: timestamptz("access_until"),
   /** Troca de plano marcada para o próximo ciclo (downgrade); some quando aplicada ou desfeita. */
   scheduledPlanId: uuid("scheduled_plan_id").references(() => plans.id, { onDelete: "set null" }),
+  /** Desconto que gerou o valor guardado em `priceCents` (só rastreio; nenhuma conferência depende dele). */
+  discountId: uuid("discount_id").references(() => billingDiscounts.id, { onDelete: "set null" }),
   createdAt: timestamptz("created_at").notNull().defaultNow(),
 }, (t) => [
   unique("billing_subscriptions_tenant_id_id_unique").on(t.tenantId, t.id),
@@ -982,6 +1027,8 @@ export const billingCharges = pgTable("billing_charges", {
   /** Mês de acesso que este pagamento compra (preenchido ao aprovar). */
   periodStart: timestamptz("period_start"),
   periodEnd: timestamptz("period_end"),
+  /** Desconto que gerou o valor desta cobrança (só rastreio). */
+  discountId: uuid("discount_id").references(() => billingDiscounts.id, { onDelete: "set null" }),
   createdAt: timestamptz("created_at").notNull().defaultNow(),
 }, (t) => [
   unique("billing_charges_tenant_id_id_unique").on(t.tenantId, t.id),
