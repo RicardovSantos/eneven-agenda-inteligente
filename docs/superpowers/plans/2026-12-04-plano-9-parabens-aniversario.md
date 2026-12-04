@@ -2,7 +2,7 @@
 
 Data: 04-12-2026. Pedido de Ricardo: uma mensagem automática de WhatsApp no aniversário do cliente, no mesmo molde do lembrete de confirmação: um cartão em Configurações → Mensagens em que o dono liga e desliga e escolhe entre **só o parabéns** ou **parabéns com desconto** (5% ou 10%), válido por **15 dias a contar da data da mensagem**. O desconto só vale **mediante a apresentação de um documento**, para confirmar a data de nascimento.
 
-Este documento é só o plano. Nada foi implementado.
+Este documento é só o plano (decidido por Ricardo em 04-12-2026 como **planejamento**, sem implementar ainda). Nada foi implementado.
 
 ## 1. O que o dono vê
 - Em Configurações → Mensagens WhatsApp, um sexto cartão **"Parabéns de aniversário"** (interruptor Ativado/Desativado, salva na hora, como os outros cinco). Desligado por padrão.
@@ -23,10 +23,18 @@ Um envio por cliente por ano, **às 9h no fuso do estabelecimento**, no dia do a
 Cada uma tem a minha recomendação; o plano segue por ela se você não disser o contrário.
 
 1. **Quem recebe: só quem autorizou (recomendado) ou todos com aniversário cadastrado?** Hoje a política e os termos dizem que as mensagens são só de agendamento e que o salão nunca usa isso para propaganda; nenhum cliente consentiu com ofertas. A Meta também exige autorização prévia para mensagens de marketing, e a LGPD pede consentimento claro. Recomendo **autorização explícita** (detalhes na seção 5). O custo é o alcance: no começo ninguém terá autorizado; o número cresce conforme o dono marca na ficha e o cliente marca no formulário público.
-2. **Custo.** O parabéns, e principalmente o com desconto, é mensagem de **marketing** na Meta: R$ 0,3217 por mensagem entregue no Brasil, contra R$ 0,035 das de utilidade (cerca de 9 vezes mais; valores de outubro de 2026, a confirmar na tabela oficial da Meta antes de lançar). Um salão com 40 aniversariantes autorizados no mês custa cerca de R$ 12,87 de Meta, contra R$ 39,90 do plano Essencial. Recomendo: **só nos planos Profissional e Studio** (mesmo precedente do lembrete de 2 h), cada envio **conta 1 na franquia do mês**, e o painel `/admin/whatsapp` passa a mostrar o custo de marketing **separado**, com a tarifa certa (hoje o cálculo usa R$ 0,035 para tudo). Alternativa: liberar para todos, contando cada parabéns como vários envios da franquia.
+2. **Custo (decidido por Ricardo em 04-12-2026).** O parabéns, e principalmente o com desconto, é mensagem de **marketing** na Meta: R$ 0,3217 por mensagem entregue no Brasil, contra R$ 0,035 das de utilidade (cerca de 9 vezes mais; valores de outubro de 2026 vindos de pesquisa na web, a confirmar na tabela oficial da Meta antes de lançar; podem ter impostos). Um salão com 40 aniversariantes autorizados no mês custa cerca de R$ 12,87 de Meta, contra R$ 39,90 do plano Essencial. **Decisão: só nos planos Profissional e Studio** (mesmo precedente do lembrete de 2 h; no Essencial o cartão aparece travado, com o aviso do plano). Cada envio **conta 1 na franquia do mês**, e o painel `/admin/whatsapp` passa a mostrar o custo de marketing **separado**, com a tarifa certa (hoje o cálculo usa R$ 0,035 para tudo). Ficou em aberto, para depois, repassar esse custo ao estabelecimento (ver 3.1).
 3. **Percentuais.** Só 5% e 10% (como você disse), ou também 15% e 20%? Recomendo só **5% e 10%**: cada percentual é um número diferente no texto, mas o modelo é um só, então acrescentar depois é trivial.
 4. **Atraso.** Se o servidor ficar fora do ar no aniversário, o parabéns ainda sai no **dia seguinte**; depois disso é descartado (parabéns atrasado em dias é estranho, e o desconto valeria 15 dias a partir de um envio tardio).
 5. **Quem liga a função num salão que já tem clientes:** nunca retroativo. Só recebem os aniversários que caem **a partir do dia em que o dono ligou**.
+
+### 3.1 Ideia para pensar depois: repassar o custo ao estabelecimento
+Sugestão de Ricardo: como o parabéns é um serviço **não essencial, de marketing**, o custo da Meta (cerca de R$ 0,32 por mensagem) poderia ser repassado a quem usa, em vez de sair da margem do plano. Nada disso entra na primeira versão; fica registrado para decidir antes de abrir o recurso para muitos salões. Caminhos possíveis:
+- **Pacote incluso + excedente:** cada plano traz uma quantidade de parabéns por mês (por exemplo 20 no Profissional e 50 no Studio) e o que passar é cobrado por unidade, na fatura do mês seguinte.
+- **Saldo pré-pago de marketing:** o dono compra créditos (Pix ou cartão, já existem no app) e cada envio consome o saldo; sem saldo, o parabéns não sai e o painel avisa.
+- **Taxa fixa do recurso:** um valor mensal pela função ligada, calculado sobre o uso médio esperado.
+- **Repasse a preço de custo + margem pequena**, mostrado no cartão ("cada parabéns custa R$ X") para o dono decidir com clareza se compensa.
+Pontos a decidir: se cobra por envio ou por entrega (a Meta cobra só o entregue), como entra na cobrança já existente (Mercado Pago e Stripe, cartão e Pix avulso), e como mostrar o gasto do mês no cartão. A primeira versão já deixa o terreno pronto: cada parabéns fica registrado separado na fila e em `whatsapp_messages` (`template_type`), então dá para somar quantos foram enviados no mês por estabelecimento.
 
 ## 4. Como funciona por dentro
 Reaproveita o que já existe e é testado: fila `whatsapp_queue`, reserva de franquia antes do envio, "incerto exige revisão" em `/admin/whatsapp`, relógio de 5 min, `whatsapp_messages`, webhook.
@@ -65,7 +73,7 @@ Em `customers`: `birthday_opt_in_at timestamptz` (quando autorizou, nulo = não 
 - `README.md` (seção de mensagens) e esta pasta de planos.
 
 ## 8. Testes
-- **Unidade (PGlite):** quem entra (aniversário hoje, 29/02, autorizado, sem descadastro, função ligada); um envio por ano mesmo com dois ciclos; não retroativo; janela de atraso (hoje e dia seguinte, depois descarta); 9h no fuso do estabelecimento; validade de 15 dias inclusive e virada de mês/ano; percentual e validade congelados no enfileiramento; troca de "só parabéns" para "com desconto" entre dois ciclos; plano Essencial bloqueado (se a decisão 2 for a recomendada); franquia e limite diário; revalidação no worker (função desligada ou descadastro depois de enfileirar); `OPTOUT` com token inválido e com telefone diferente; isolamento entre salões.
+- **Unidade (PGlite):** quem entra (aniversário hoje, 29/02, autorizado, sem descadastro, função ligada); um envio por ano mesmo com dois ciclos; não retroativo; janela de atraso (hoje e dia seguinte, depois descarta); 9h no fuso do estabelecimento; validade de 15 dias inclusive e virada de mês/ano; percentual e validade congelados no enfileiramento; troca de "só parabéns" para "com desconto" entre dois ciclos; plano Essencial bloqueado (decidido: só Profissional e Studio), tanto ao ligar o cartão quanto no worker; franquia e limite diário; revalidação no worker (função desligada ou descadastro depois de enfileirar); `OPTOUT` com token inválido e com telefone diferente; isolamento entre salões.
 - **Modelos:** `buildTemplatePayload` dos dois, com os parâmetros na ordem certa e o botão.
 - **Postgres real (`test:pg`):** a restrição "ou agendamento, ou cliente", a chave parcial de não duplicar e a RLS.
 - **Exportação e exclusão de conta:** colunas novas.
