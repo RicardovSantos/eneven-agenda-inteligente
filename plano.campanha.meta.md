@@ -57,6 +57,12 @@ Link de cada anúncio (trocar `utm_content` por `a`, `b` ou `c`):
 https://agendamento.eneven.com.br/?utm_source=meta&utm_medium=paid&utm_campaign=agenda_teste_dez26&utm_content=a
 ```
 
+## Situação em 02/12/2026
+- Saldo de R$ 140 por Pix (29/11/2026). Orçamento de R$ 20 por dia no total, definido no conjunto; as três linhas do Gerenciador repetem o valor, mas não se soma. Término em 08/12/2026.
+- Anúncios A, B e C **ativados** em 02/12/2026. Primeira decisão só depois de cerca de R$ 60 gastos (3 dias); não mexer em público nem orçamento antes.
+- Política de privacidade com o Pixel já está no ar.
+- Pendentes: origem do cadastro (UTM) e teste do lembrete no WhatsApp (itens 2 e 3 abaixo). App Meta "Eneven Ads MCP" sem interruptor de modo (casos de uso); ver o README.
+
 ## Situação em 29/11/2026
 - Campanha `120249862525520135` e conjunto `120249862527200135` criados, pausados.
 - Anúncios A, B e C em rascunho no Gerenciador, com os aprimoramentos de IA desligados. Falta publicar.
@@ -65,7 +71,7 @@ https://agendamento.eneven.com.br/?utm_source=meta&utm_medium=paid&utm_campaign=
 - Pagamento: recarga por Pix, se a conta permitir fundos pré-pagos.
 
 ## Antes de ligar
-1. **Pixel.** Instalado na landing em 29/11/2026 (`PageView` e `Lead` no clique de cadastro, com aviso e opção de recusar). Falta publicar a atualização da política de privacidade (branch `feat/privacidade-pixel-landing`).
+1. **Pixel.** Instalado na landing em 29/11/2026 (`PageView` e `Lead` no clique de cadastro, com aviso e opção de recusar). A política de privacidade com o Pixel já está publicada (conferido em 02/12/2026).
 2. **Origem do cadastro.** Os botões da landing sobrescrevem as UTMs e o app não guarda a origem. Sem corrigir, contar os cadastros novos da semana no painel admin.
 3. **Teste do produto.** Fazer um agendamento real e conferir se o lembrete chega no WhatsApp.
 4. **Forma de pagamento** da conta de anúncios: https://business.facebook.com/billing_hub

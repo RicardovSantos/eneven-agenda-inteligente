@@ -56,7 +56,7 @@ export async function createStripeCharge(
     if (!parsed.ok) throw new ChargeError("Confira os dados do boleto.", parsed.errors);
     boletoPayer = parsed.payer;
   }
-  const reserved = await reserveCharge(db, input, "stripe");
+  const reserved = await reserveCharge(db, input, "stripe", now);
   const metadata = { [META_CHARGE]: reserved.id, [META_CHARGE_TENANT]: input.tenantId };
   try {
     const base = { amount: reserved.amountCents, currency: "brl", confirm: true, description: `Eneven - ${reserved.planName} · ${reserved.slug}`, metadata } as const;

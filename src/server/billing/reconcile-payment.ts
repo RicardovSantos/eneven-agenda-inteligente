@@ -1,6 +1,7 @@
 import { and, between, eq, isNull, notExists } from "drizzle-orm";
-import { billingInvoicePaymentLinks, billingInvoices, billingPaymentAttempts } from "@/db/schema";
+import { billingInvoicePaymentLinks, billingInvoices, billingPaymentAttempts, billingSubscriptions } from "@/db/schema";
 import type { Db } from "@/db/types";
+import { markDiscountFirstCharge } from "./discounts";
 import { fetchMercadoPagoResource } from "./mercado-pago-client";
 import { verifyPaymentOwnership } from "./verify-payment";
 
@@ -80,6 +81,12 @@ export async function reconcilePayment(db: Db, paymentId: string, config: {
     attempts.sort((a, b) => Number(b.status === "approved") - Number(a.status === "approved") || b.providerUpdatedAt.getTime() - a.providerUpdatedAt.getTime() || a.paymentId.localeCompare(b.paymentId));
     const selected = attempts[0];
     await tx.update(billingInvoices).set({ paymentId: selected.paymentId, providerStatus: selected.status, providerUpdatedAt: selected.providerUpdatedAt, paidAt: selected.paidAt }).where(eq(billingInvoices.id, invoice.id));
+    if (selected.status === "approved") {
+      // 1ª fatura paga com o valor do desconto: é daqui que a duração do preço combinado passa a contar.
+      const [subscription] = await tx.select({ discountId: billingSubscriptions.discountId, priceCents: billingSubscriptions.priceCents }).from(billingSubscriptions).where(eq(billingSubscriptions.id, invoice.subscriptionId)).limit(1);
+      const start = invoice.dueAt ?? selected.paidAt;
+      if (subscription?.discountId && subscription.priceCents === invoice.amountCents && start) await markDiscountFirstCharge(tx, subscription.discountId, start);
+    }
     return "updated";
   });
 }

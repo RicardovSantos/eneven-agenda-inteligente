@@ -2,6 +2,8 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { auditLog, billingCharges, billingSubscriptions, memberships, plans, tenants, users } from "@/db/schema";
 import type { Db } from "@/db/types";
 import { parseBoletoPayer } from "./charge-payer";
+import { markDiscountFirstCharge } from "./discounts";
+import { effectivePrice } from "./effective-price";
 import { addOneMonthUtc } from "./paid-through";
 import { assertBillingConfig } from "./mode";
 import { fetchMercadoPagoResource } from "./mercado-pago-client";
@@ -56,10 +58,11 @@ export async function reserveCharge(
   db: Db,
   input: { tenantId: string; ownerUserId: string; method: ChargeMethod },
   provider: "mercadopago" | "stripe",
+  now: Date = new Date(),
 ): Promise<{ id: string; amountCents: number; planName: string; slug: string; email: string }> {
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.tenantId}))`);
-    const [tenant] = await tx.select({ id: tenants.id, planId: tenants.planId, status: tenants.status, slug: tenants.slug }).from(tenants).where(eq(tenants.id, input.tenantId)).limit(1).for("update");
+    const [tenant] = await tx.select({ id: tenants.id, planId: tenants.planId, status: tenants.status, slug: tenants.slug, paidUntil: tenants.paidUntil, trialEndsAt: tenants.trialEndsAt }).from(tenants).where(eq(tenants.id, input.tenantId)).limit(1).for("update");
     const [owner] = await tx.select({ email: users.email }).from(memberships)
       .innerJoin(users, eq(users.id, memberships.userId))
       .where(and(eq(memberships.tenantId, input.tenantId), eq(memberships.userId, input.ownerUserId), eq(memberships.role, "owner"))).limit(1);
@@ -73,8 +76,11 @@ export async function reserveCharge(
     const [open] = await tx.select({ id: billingCharges.id }).from(billingCharges)
       .where(and(eq(billingCharges.tenantId, input.tenantId), inArray(billingCharges.status, ["creating", "uncertain", "pending"]))).limit(1);
     if (open) throw new ChargeError("Já existe um pagamento em aberto. Pague ou aguarde ele vencer.");
-    const [charge] = await tx.insert(billingCharges).values({ tenantId: input.tenantId, planId: plan.id, provider, method: input.method, amountCents: plan.priceCents, status: "creating" }).returning({ id: billingCharges.id });
-    return { id: charge.id, amountCents: plan.priceCents, planName: plan.name, slug: tenant.slug, email: owner.email };
+    // O valor é o do mês que este pagamento compra: começa depois do que já está pago e do teste grátis (mesma regra de `applyChargeState`).
+    const periodStart = new Date(Math.max(now.getTime(), tenant.paidUntil?.getTime() ?? 0, tenant.status === "trial" ? tenant.trialEndsAt.getTime() : 0));
+    const price = await effectivePrice(tx, input.tenantId, plan, periodStart);
+    const [charge] = await tx.insert(billingCharges).values({ tenantId: input.tenantId, planId: plan.id, provider, method: input.method, amountCents: price.priceCents, discountId: price.discountId, status: "creating" }).returning({ id: billingCharges.id });
+    return { id: charge.id, amountCents: price.priceCents, planName: plan.name, slug: tenant.slug, email: owner.email };
   });
 }
 
@@ -96,7 +102,7 @@ export async function createCharge(
     boleto = parseBoletoPayer(input.payer ?? {});
     if (!boleto.ok) throw new ChargeError("Confira os dados do boleto.", boleto.errors);
   }
-  const reserved = await reserveCharge(db, { tenantId: input.tenantId, ownerUserId: input.ownerUserId, method: input.method }, "mercadopago");
+  const reserved = await reserveCharge(db, { tenantId: input.tenantId, ownerUserId: input.ownerUserId, method: input.method }, "mercadopago", now);
   const expiresAt = new Date(now.getTime() + VALID_DAYS[input.method] * DAY);
   const payer: Record<string, unknown> = { email: reserved.email };
   if (boleto?.ok) {
@@ -234,6 +240,7 @@ export async function applyChargeState(
       const reactivate = tenant.status === "trial" || tenant.status === "active" || tenant.status === "past_due";
       await tx.update(tenants).set({ paidUntil: periodEnd, ...(reactivate ? { status: "active" as const, pastDueAt: null, activatedAt: tenant.activatedAt ?? now } : {}) }).where(eq(tenants.id, tenant.id));
       await tx.insert(auditLog).values({ tenantId: tenant.id, action: "billing.charge_approved", details: { method: charge.method, until: periodEnd.toISOString() } });
+      if (charge.discountId) await markDiscountFirstCharge(tx, charge.discountId, periodStart);
       return "updated";
     }
     await tx.update(billingCharges).set({ status: mapped, providerUpdatedAt: updatedAt }).where(eq(billingCharges.id, chargeId));

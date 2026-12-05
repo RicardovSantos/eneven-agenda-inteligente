@@ -79,12 +79,16 @@ export default async function AssinaturaPage() {
       // Sem resposta da Stripe a tela abre com o que já se sabe.
     }
   }
-  const { current, available, invoices, pendingCheckoutUrl, subscription, activeProfessionals, charges, paidUntil, justPaid } = await getBillingOverview(db, session.tenantId);
+  const { current, available, invoices, pendingCheckoutUrl, subscription, activeProfessionals, charges, paidUntil, justPaid, discount } = await getBillingOverview(db, session.tenantId);
   const [loginUser] = await db.select({ email: users.email }).from(users).where(eq(users.id, session.userId)).limit(1);
   const date = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeZone: timezone });
   const live = config?.live === true || (cardGateway === "stripe" && stripe?.live === true) || subscription?.provider === "stripe";
   const canCheckout = cardGateway !== null && !session.support && session.emailVerified && ["trial", "active", "past_due"].includes(current.status);
   const plan = available.find((item) => item.id === current.id);
+  // Preço combinado: o valor que de fato será cobrado no plano atual (o de tabela fica riscado).
+  const price = discount?.effectivePriceCents ?? plan?.priceCents ?? 0;
+  const renderedAt = new Date();
+  const endingSoon = discount?.endsAt ? discount.endsAt.getTime() - renderedAt.getTime() <= 30 * 86_400_000 : false;
   // Tudo o que o topo diz sobre o plano vem desta função, e o histórico lá embaixo é uma lista só:
   // o pagamento em vigor (Pix, boleto ou cartão) nunca convive com um aviso de "recusado" antigo.
   const summary = summarizePlan({
@@ -95,7 +99,7 @@ export default async function AssinaturaPage() {
     cardRejected: invoices.some((invoice) => invoice.status === "rejected"),
     provider: subscription?.provider ?? null,
     cardPaid: invoices.some((invoice) => invoice.status === "approved" || invoice.status === "paid"),
-    now: new Date(),
+    now: renderedAt,
     formatDate: (value) => date.format(value),
   });
   const { subscribed } = summary;
@@ -137,7 +141,12 @@ export default async function AssinaturaPage() {
         </div>
         {statusBadge ? <span className={`${badgeBase} ${TONE_BADGE[statusBadge.tone]}`}>{statusBadge.text}</span> : null}
       </header>
-      {plan ? <p className="m-0 text-ink-muted"><span className="text-xl font-semibold text-foreground">{formatBRL(plan.priceCents)}</span>/mês</p> : null}
+      {plan ? <p className="m-0 text-ink-muted">
+        {discount ? <s className="mr-1.5 text-sm" aria-label={`preço de tabela ${formatBRL(discount.planPriceCents)}`}>{formatBRL(discount.planPriceCents)}</s> : null}
+        <span className="text-xl font-semibold text-foreground">{formatBRL(price)}</span>/mês
+      </p> : null}
+      {discount ? <p className="m-0 text-sm text-ink-muted">{discount.endsAt ? `Preço especial até ${date.format(discount.endsAt)}.` : discount.awaitingFirstCharge && discount.months ? `Preço especial combinado para você: vale pelas ${discount.months === 1 ? "primeira cobrança" : `${discount.months} primeiras cobranças`}, a partir do primeiro pagamento.` : "Preço especial combinado para você."}</p> : null}
+      {discount && endingSoon && discount.endsAt ? <p role="status" className={TONE_NOTICE.warn}>Seu preço especial termina em {date.format(discount.endsAt)}. A partir daí, {formatBRL(discount.planPriceCents)}/mês.</p> : null}
       {summary.notices.map((notice) => <p key={notice.key} role={notice.tone === "warn" ? "status" : undefined} className={TONE_NOTICE[notice.tone]}>{notice.text}</p>)}
     </section>
 
@@ -149,7 +158,10 @@ export default async function AssinaturaPage() {
           <div className="flex items-start justify-between gap-3">
             <div className="flex flex-col gap-0.5">
               <h3 className="text-lg font-semibold">{item.name}</h3>
-              <p className="m-0 text-ink-muted"><span className="text-xl font-semibold text-foreground">{formatBRL(item.priceCents)}</span>/mês</p>
+              <p className="m-0 text-ink-muted">
+                {isCurrent && discount ? <s className="mr-1.5 text-sm">{formatBRL(item.priceCents)}</s> : null}
+                <span className="text-xl font-semibold text-foreground">{formatBRL(isCurrent && discount ? price : item.priceCents)}</span>/mês
+              </p>
             </div>
             {isCurrent ? <span className={`${badgeBase} bg-primary text-primary-foreground`}>Plano atual</span> : null}
           </div>
@@ -162,6 +174,10 @@ export default async function AssinaturaPage() {
             const lower = currentPlan ? item.priceCents < currentPlan.priceCents : false;
             return <form action={changePlanAction} className="flex flex-col gap-1.5">
               <input type="hidden" name="planId" value={item.id} />
+              {discount?.fixedPlanId && discount.fixedPlanId !== item.id ? <label className="flex items-start gap-2 rounded-field bg-[#FFF4ED] p-3 text-sm text-[#9A3412] dark:bg-danger-soft dark:text-[#fb923c]">
+                <input type="checkbox" name="confirmDiscountEnds" required className="mt-0.5 size-5 shrink-0" />
+                <span>O seu preço combinado de {formatBRL(discount.effectivePriceCents)}/mês vale só para o plano {current.name}. Ao trocar, ele termina. Marque para confirmar.</span>
+              </label> : null}
               <button type="submit" disabled={tooMany} className={secondaryButton}>{lower ? "Mudar para este plano no próximo ciclo" : "Mudar para este plano"}</button>
               <p className="m-0 text-xs text-ink-muted">{tooMany ? `Você tem ${activeProfessionals} profissionais ativos. Desative até caber em ${item.maxProfessionals} em Equipe.` : subscribed ? (lower ? "Você continua com o plano atual até o fim do período pago." : "Libera na hora; o novo valor entra na próxima cobrança.") : "Vale na hora; nada é cobrado agora."}</p>
             </form>;
@@ -186,7 +202,7 @@ export default async function AssinaturaPage() {
           <input type="email" name="payerEmail" required defaultValue={loginUser?.email ?? ""} autoComplete="email" inputMode="email" maxLength={254} className="min-h-11 rounded-field border border-line bg-canvas px-3 text-base font-normal" />
           <span className="text-xs font-normal text-ink-muted">Use o e-mail da conta com que você paga no Mercado Pago. Pode ser diferente do e-mail de login. A assinatura fica ligada ao seu estabelecimento pelo código dela, não pelo e-mail.</span>
         </label> : null}
-        <button type="submit" className={primaryButton}>{live ? `${cancelled ? "Assinar novamente" : "Assinar"} o plano ${current.name}${plan ? ` · ${formatBRL(plan.priceCents)}/mês` : ""}` : "Testar assinatura do plano atual"}</button>
+        <button type="submit" className={primaryButton}>{live ? `${cancelled ? "Assinar novamente" : "Assinar"} o plano ${current.name}${plan ? ` · ${formatBRL(price)}/mês` : ""}` : "Testar assinatura do plano atual"}</button>
         <p className="m-0 text-sm text-ink-muted">{live ? `Cobrança mensal no cartão ${cardGateway === "stripe" ? "pela Stripe" : "pela Mercado Pago"}. Você pode cancelar quando quiser e o acesso continua até o fim do período já pago.` : "Somente ambiente de teste. Não altera seu plano nem ativa cobrança real."}</p>
       </form> : null}
       {subscribed ? <p className="m-0 text-sm text-ink-muted">Sua assinatura está ativa. Para trocar de plano, use os cartões acima.</p> : null}
@@ -203,7 +219,7 @@ export default async function AssinaturaPage() {
     {(openCharge || canCharge || confirmed) ? <section aria-labelledby="pix-boleto" className={card}>
       <h2 id="pix-boleto" className="text-xl font-semibold">Pagar por Pix ou boleto</h2>
       {openRow && !openCharge ? <p className="m-0 text-sm text-ink-muted">Estamos confirmando o pagamento anterior. Em alguns minutos você poderá gerar outro, se precisar.</p> : null}
-      <ChargePanel open={openCharge} methods={chargeMethods} canCreate={canCharge} confirmed={confirmed} priceLabel={plan ? formatBRL(plan.priceCents) : ""} />
+      <ChargePanel open={openCharge} methods={chargeMethods} canCreate={canCharge} confirmed={confirmed} priceLabel={plan ? formatBRL(price) : ""} />
     </section> : null}
 
     <section aria-labelledby="historico" className={card}>

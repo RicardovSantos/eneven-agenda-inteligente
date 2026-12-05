@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { getDb } from "@/db/client";
 import { EnterSupportButton } from "@/components/platform/enter-support-button";
 import { BillingIdsCard } from "@/components/platform/billing-ids-card";
+import { DiscountCard, type DiscountCardData } from "@/components/platform/discount-card";
 import { OwnerCard } from "@/components/platform/owner-card";
 import { SituationBadge } from "@/components/platform/situation-badge";
 import { SubscriptionCard } from "@/components/platform/subscription-card";
@@ -24,6 +25,8 @@ import { buildWhatsAppLink, firstName } from "@/lib/whatsapp";
 import { requireSuperAdminSession } from "@/server/auth/guard";
 import { listPlans } from "@/server/platform/plans";
 import { getTenantBillingIds } from "@/server/platform/billing-ids";
+import { getTenantDiscountView } from "@/server/platform/discounts";
+import { formatBRL } from "@/lib/format";
 import { getPlatformTenant } from "@/server/platform/tenants";
 
 export const metadata: Metadata = { title: "Estabelecimento" };
@@ -53,6 +56,25 @@ export default async function AdminTenantPage({ params }: PageProps<"/admin/esta
   const [tenant, plans] = await Promise.all([getPlatformTenant(db, id, now), listPlans(db)]);
   if (!tenant) notFound();
   const billingIds = await getTenantBillingIds(db, tenant.id);
+  const discountView = await getTenantDiscountView(db, tenant.id, now);
+  const discountData: DiscountCardData | null = discountView && {
+    planId: tenant.plan.id,
+    planName: discountView.planName,
+    planPriceCents: discountView.planPriceCents,
+    effectivePriceCents: discountView.effectivePriceCents,
+    active: discountView.active && {
+      sourceLabel: discountView.active.source === "coupon" ? "Cupom" : "Combinado pela plataforma",
+      kindLabel: discountView.active.kind === "fixed_price" ? `Preço fixo de ${formatBRL(discountView.active.value)}/mês` : `${discountView.active.value}% de desconto`,
+      startLabel: discountView.active.firstChargeAt ? formatFullDateBR(discountView.active.firstChargeAt) : "Começa na próxima cobrança paga",
+      endLabel: discountView.active.endsAt ? formatFullDateBR(discountView.active.endsAt) : `${discountView.active.months} cobranças a partir da 1ª paga`,
+      reason: discountView.active.reason,
+    },
+    card: discountView.card && { priceLabel: formatBRL(discountView.card.providerPriceCents), synced: discountView.card.synced },
+    history: discountView.history.map((h) => ({
+      id: h.id,
+      label: `${h.kind === "fixed_price" ? formatBRL(h.value) : `${h.value}%`}, ${h.status === "revoked" ? "encerrado pela plataforma" : h.endedReason === "expired" ? "terminou" : h.endedReason === "plan_changed" ? "encerrado na troca de plano" : h.endedReason === "replaced" ? "substituído" : "encerrado"} em ${h.endedAt ? formatFullDateBR(h.endedAt) : "-"}`,
+    })),
+  };
 
   const publicPath = `${PUBLIC_HOST}/${tenant.slug}`;
   const wa = tenant.whatsapp ? normalizeBrazilPhone(tenant.whatsapp) : null;
@@ -152,6 +174,8 @@ export default async function AdminTenantPage({ params }: PageProps<"/admin/esta
           <UsageCard usage={tenant.usage} />
         </div>
       </div>
+
+      {discountData ? <DiscountCard tenantId={tenant.id} data={discountData} /> : null}
 
       <BillingIdsCard tenantId={tenant.id} ids={billingIds} />
 

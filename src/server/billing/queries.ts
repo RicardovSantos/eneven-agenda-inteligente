@@ -2,6 +2,7 @@ import { and, asc, count, desc, eq, notInArray } from "drizzle-orm";
 import { billingCharges, billingInvoices, billingSubscriptions, plans, professionals, tenants } from "@/db/schema";
 import type { Db } from "@/db/types";
 import { withTenant } from "@/server/tenant-db";
+import { activeDiscount, applyDiscount } from "./effective-price";
 
 /** Chamador deve verificar que a sessão pertence ao estabelecimento e é do dono. */
 export async function getBillingOverview(db: Db, tenantId: string) {
@@ -24,11 +25,21 @@ export async function getBillingOverview(db: Db, tenantId: string) {
     qrCode: billingCharges.qrCode, qrCodeBase64: billingCharges.qrCodeBase64, ticketUrl: billingCharges.ticketUrl, barcode: billingCharges.barcode,
     expiresAt: billingCharges.expiresAt, paidAt: billingCharges.paidAt, periodEnd: billingCharges.periodEnd, createdAt: billingCharges.createdAt,
   }).from(billingCharges).where(eq(billingCharges.tenantId, tenantId)).orderBy(desc(billingCharges.createdAt)).limit(24));
+  const discountRow = await withTenant(db, tenantId, (tx) => activeDiscount(tx, tenantId));
   const [paid] = await db.select({ paidUntil: tenants.paidUntil }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
   const now = Date.now();
   const paidUntil = paid?.paidUntil ?? null;
   const paidActive = paidUntil !== null && paidUntil.getTime() > now;
   // Última cobrança paga há menos de uma hora: a tela mostra o aviso de "Pagamento confirmado".
   const justPaid = charges[0]?.status === "approved" && charges[0].paidAt !== null && now - charges[0].paidAt.getTime() < 60 * 60_000;
-  return { charges, paidUntil, paidActive, justPaid, current, available, invoices, pendingCheckoutUrl: pending?.checkoutUrl ?? null, subscription: subscription ?? null, activeProfessionals: Number(professionalCount?.n ?? 0) };
+  const currentPlan = available.find((item) => item.id === current.id);
+  const applied = currentPlan ? applyDiscount(currentPlan.priceCents, discountRow, currentPlan.id, new Date(now)) : null;
+  // O que a tela mostra do preço combinado: valor de hoje no plano atual, quando termina e se vale só neste plano.
+  const discount = discountRow && applied?.discountId ? {
+    source: discountRow.source, kind: discountRow.kind, value: discountRow.value, months: discountRow.months,
+    endsAt: discountRow.endsAt, awaitingFirstCharge: discountRow.firstChargeAt === null && discountRow.endsAt === null,
+    fixedPlanId: discountRow.kind === "fixed_price" ? discountRow.planId : null,
+    effectivePriceCents: applied.priceCents, planPriceCents: currentPlan!.priceCents,
+  } : null;
+  return { discount, charges, paidUntil, paidActive, justPaid, current, available, invoices, pendingCheckoutUrl: pending?.checkoutUrl ?? null, subscription: subscription ?? null, activeProfessionals: Number(professionalCount?.n ?? 0) };
 }
