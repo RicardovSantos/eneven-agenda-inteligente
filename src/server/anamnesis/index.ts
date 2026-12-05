@@ -1,5 +1,5 @@
-import { and, eq } from "drizzle-orm";
-import { anamnesisRecords, anamnesisSettings } from "@/db/schema";
+import { and, asc, eq } from "drizzle-orm";
+import { anamnesisRecords, anamnesisSettings, anamnesisTemplates } from "@/db/schema";
 import type { Db } from "@/db/types";
 import {
   AnamnesisError,
@@ -9,9 +9,11 @@ import {
   type AnamnesisAnswer,
   type AnamnesisField,
 } from "@/lib/anamnesis";
+import { mergeAnswersIntoRecord, mergeTemplates } from "@/lib/anamnesis-merge";
 import type { PanelActor } from "@/server/agenda/panel-ops";
 import { ClientError, getClientProfile } from "@/server/clients";
 import { withTenant } from "@/server/tenant-db";
+import { DEFAULT_TEMPLATE_NAME, listTemplates } from "./templates";
 
 export { AnamnesisError };
 
@@ -22,14 +24,24 @@ export type AnamnesisRecordView = {
   updatedAt: Date;
 };
 
+/** Interruptor do salão e as perguntas de todos os modelos juntas (sem repetir a mesma pergunta). */
 export async function getAnamnesisConfig(db: Db, tenantId: string): Promise<AnamnesisConfig> {
-  return withTenant(db, tenantId, async (tx) => {
-    const [row] = await tx.select().from(anamnesisSettings).where(eq(anamnesisSettings.tenantId, tenantId)).limit(1);
-    return { enabled: row?.enabled === true, fields: safeFields(row?.fields ?? []) };
-  });
+  const [enabled, templates] = await Promise.all([
+    withTenant(db, tenantId, async (tx) => {
+      const [row] = await tx.select().from(anamnesisSettings).where(eq(anamnesisSettings.tenantId, tenantId)).limit(1);
+      return { enabled: row?.enabled === true, legacy: safeFields(row?.fields ?? []) };
+    }),
+    listTemplates(db, tenantId),
+  ]);
+  const fields = templates.length > 0 ? mergeTemplates(templates) : enabled.legacy;
+  return { enabled: enabled.enabled, fields };
 }
 
-/** Só o proprietário. Ligar exige ao menos um campo; desligar mantém o modelo e as fichas. */
+/**
+ * Compatibilidade com a ficha única: grava o interruptor e as perguntas no modelo mais antigo
+ * ("Ficha padrão", criado se não existir). A tela nova usa `saveTemplate` e `setAnamnesisEnabled`.
+ * Só o proprietário. Ligar exige ao menos um campo; desligar mantém o modelo e as fichas.
+ */
 export async function saveAnamnesisConfig(
   db: Db,
   actor: PanelActor,
@@ -39,13 +51,38 @@ export async function saveAnamnesisConfig(
   const fields = parseFields(input.fields);
   if (input.enabled && fields.length === 0) throw new AnamnesisError("validation", "Inclua ao menos um campo para ligar a ficha.");
   const enabled = input.enabled === true;
+  await withTenant(db, actor.tenantId, async (tx) => {
+    await tx
+      .insert(anamnesisSettings)
+      .values({ tenantId: actor.tenantId, enabled, fields })
+      .onConflictDoUpdate({ target: anamnesisSettings.tenantId, set: { enabled, fields, updatedAt: new Date() } });
+    const [oldest] = await tx
+      .select({ id: anamnesisTemplates.id })
+      .from(anamnesisTemplates)
+      .where(eq(anamnesisTemplates.tenantId, actor.tenantId))
+      .orderBy(asc(anamnesisTemplates.createdAt), asc(anamnesisTemplates.id))
+      .limit(1);
+    if (oldest) {
+      await tx.update(anamnesisTemplates).set({ fields, updatedAt: new Date() }).where(eq(anamnesisTemplates.id, oldest.id));
+    } else if (fields.length > 0) {
+      await tx.insert(anamnesisTemplates).values({ tenantId: actor.tenantId, name: DEFAULT_TEMPLATE_NAME, fields });
+    }
+  });
+  return getAnamnesisConfig(db, actor.tenantId);
+}
+
+/** Só o proprietário. Ligar exige ao menos um modelo; desligar mantém modelos, vínculos e fichas. */
+export async function setAnamnesisEnabled(db: Db, actor: PanelActor, enabled: boolean): Promise<void> {
+  if (actor.role !== "owner") throw new AnamnesisError("forbidden", "Só o proprietário configura a ficha de anamnese.");
+  if (enabled && (await listTemplates(db, actor.tenantId)).length === 0) {
+    throw new AnamnesisError("validation", "Crie ao menos um modelo de ficha para ligar.");
+  }
   await withTenant(db, actor.tenantId, (tx) =>
     tx
       .insert(anamnesisSettings)
-      .values({ tenantId: actor.tenantId, enabled, fields })
-      .onConflictDoUpdate({ target: anamnesisSettings.tenantId, set: { enabled, fields, updatedAt: new Date() } }),
+      .values({ tenantId: actor.tenantId, enabled })
+      .onConflictDoUpdate({ target: anamnesisSettings.tenantId, set: { enabled, updatedAt: new Date() } }),
   );
-  return { enabled, fields };
 }
 
 /** Módulo ligado e cliente dentro do escopo de quem pede (o profissional só vê clientes que já atendeu). */
@@ -87,16 +124,24 @@ export async function saveAnamnesis(
   db: Db,
   actor: PanelActor,
   customerId: string,
-  input: { answers: unknown; consent: boolean },
+  input: { answers: unknown; consent: boolean; templateId?: string },
 ): Promise<void> {
   const config = await access(db, actor, customerId);
-  const answers = validateAnswers(config.fields, input.answers);
+  // Com um modelo escolhido, valida só as perguntas dele e junta o resto à ficha que já existe.
+  let fields = config.fields;
+  if (input.templateId) {
+    const template = (await listTemplates(db, actor.tenantId)).find((t) => t.id === input.templateId);
+    if (!template) throw new AnamnesisError("not_found", "Modelo não encontrado.");
+    fields = template.fields;
+  }
+  let answers = validateAnswers(fields, input.answers);
   await withTenant(db, actor.tenantId, async (tx) => {
     const [existing] = await tx
-      .select({ id: anamnesisRecords.id })
+      .select({ id: anamnesisRecords.id, answers: anamnesisRecords.answers })
       .from(anamnesisRecords)
       .where(and(eq(anamnesisRecords.tenantId, actor.tenantId), eq(anamnesisRecords.customerId, customerId)))
       .limit(1);
+    if (existing && input.templateId) answers = mergeAnswersIntoRecord(existing.answers as AnamnesisAnswer[], answers);
     if (existing) {
       await tx
         .update(anamnesisRecords)
