@@ -30,6 +30,13 @@ export async function saveServiceAction(input: unknown): Promise<CatalogActionRe
       visible: raw.visible === true,
       categoryName: typeof raw.categoryName === "string" ? raw.categoryName : null,
       professionalIds: raw.professionalIds as string[],
+      // Sem o campo na entrada, o vínculo com a ficha não muda.
+      ...("anamnesisTemplateId" in raw
+        ? {
+            anamnesisTemplateId: typeof raw.anamnesisTemplateId === "string" && raw.anamnesisTemplateId !== "" ? raw.anamnesisTemplateId : null,
+            anamnesisRequired: raw.anamnesisRequired === true,
+          }
+        : {}),
     } satisfies ServiceInput);
   });
 }

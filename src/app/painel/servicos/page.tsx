@@ -10,16 +10,20 @@ import {
 } from "@/components/catalog/services-screen";
 import { requirePanelRole } from "@/server/panel/roles";
 import { listProfessionals, listServices } from "@/server/catalog";
+import { getAnamnesisConfig } from "@/server/anamnesis";
+import { listTemplates } from "@/server/anamnesis/templates";
 
 export const metadata: Metadata = { title: "Serviços" };
 
 export default async function ServicosPage() {
   const { session } = await requirePanelRole(["owner", "reception"]);
   const db = await getDb();
-  const [[tenant], services, professionals] = await Promise.all([
+  const [[tenant], services, professionals, anamnesisConfig, anamnesisTemplates] = await Promise.all([
     db.select({ slug: tenants.slug }).from(tenants).where(eq(tenants.id, session.tenantId)).limit(1),
     listServices(db, session.tenantId, { includeArchived: true }),
     listProfessionals(db, session.tenantId),
+    getAnamnesisConfig(db, session.tenantId),
+    listTemplates(db, session.tenantId),
   ]);
 
   const items: ServiceItem[] = services.map((s) => ({
@@ -33,6 +37,8 @@ export default async function ServicosPage() {
     categoryName: s.categoryName,
     archived: s.archivedAt !== null,
     professionalIds: s.professionalIds,
+    anamnesisTemplateId: s.anamnesisTemplateId,
+    anamnesisRequired: s.anamnesisRequired,
   }));
   const options: ProfessionalOption[] = professionals.map((p) => ({
     id: p.id,
@@ -46,6 +52,11 @@ export default async function ServicosPage() {
   }));
 
   return (
-    <ServicesScreen services={items} professionals={options} canEdit={session.role === "owner"} />
+    <ServicesScreen
+      services={items}
+      professionals={options}
+      canEdit={session.role === "owner"}
+      anamnesis={{ enabled: anamnesisConfig.enabled, templates: anamnesisTemplates.map((t) => ({ id: t.id, name: t.name })) }}
+    />
   );
 }
