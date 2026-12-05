@@ -15,14 +15,17 @@ test("anamnese: desligada não aparece; configura, preenche, destaca alerta, des
 
   // Configura: liga, troca a pergunta de alergia, adiciona um campo de escolha e salva.
   await open(page, "/painel/configuracoes/anamnese");
-  await page.getByRole("switch", { name: "Usar ficha de anamnese" }).click();
+  await page.getByRole("button", { name: "Criar o primeiro modelo" }).click();
+  await page.getByLabel("Nome do modelo").fill("Ficha padrão");
   await page.getByLabel("Pergunta 1", { exact: true }).fill("Tem alergia a algum produto?");
-  await page.getByRole("button", { name: "Adicionar campo" }).click();
+  await page.getByRole("button", { name: "Adicionar pergunta" }).click();
   await page.getByLabel("Pergunta 7", { exact: true }).fill("Tipo de pele");
   await page.getByLabel("Tipo de resposta").last().selectOption({ label: "Escolher uma opção" });
   await page.getByLabel(/Opções/).fill("Seca\nOleosa\nMista");
-  await page.getByRole("button", { name: "Salvar" }).first().click();
-  await expect(page.getByText("Alterações salvas").first()).toBeVisible();
+  await page.getByRole("button", { name: "Salvar modelo" }).click();
+  await expect(page.getByText("Modelo salvo").first()).toBeVisible();
+  await page.getByRole("switch", { name: "Usar ficha de anamnese" }).click();
+  await expect(page.getByText("Ficha de anamnese ligada").first()).toBeVisible();
 
   // Preenche a ficha na página do cliente.
   await open(page, "/painel/clientes");
@@ -54,15 +57,13 @@ test("anamnese: desligada não aparece; configura, preenche, destaca alerta, des
   // Desliga: a seção some, mas a ficha continua guardada para quando ligar de novo.
   await open(page, "/painel/configuracoes/anamnese");
   await page.getByRole("switch", { name: "Usar ficha de anamnese" }).click();
-  await page.getByRole("button", { name: "Salvar" }).first().click();
-  await expect(page.getByText("Alterações salvas").first()).toBeVisible();
+  await expect(page.getByText("Ficha de anamnese desligada").first()).toBeVisible();
   await open(page, "/painel/clientes");
   await page.getByRole("link", { name: /Marina Costa/ }).first().click();
   await expect(page.getByRole("heading", { name: "Ficha de anamnese" })).toHaveCount(0);
   await open(page, "/painel/configuracoes/anamnese");
   await page.getByRole("switch", { name: "Usar ficha de anamnese" }).click();
-  await page.getByRole("button", { name: "Salvar" }).first().click();
-  await expect(page.getByText("Alterações salvas").first()).toBeVisible();
+  await expect(page.getByText("Ficha de anamnese ligada").first()).toBeVisible();
   await open(page, "/painel/clientes");
   await page.getByRole("link", { name: /Marina Costa/ }).first().click();
   await expect(page.getByRole("region", { name: "Ficha de anamnese" })).toContainText("Látex");
@@ -73,9 +74,12 @@ test("anamnese: só o proprietário configura; recepção preenche mas não apag
   await seedBooking(request, slug, { customerName: "Marina Costa", phone: "(11) 91111-2222" });
   await loginAs(page, request, slug);
   await open(page, "/painel/configuracoes/anamnese");
+  await page.getByRole("button", { name: "Criar o primeiro modelo" }).click();
+  await page.getByLabel("Nome do modelo").fill("Ficha padrão");
+  await page.getByRole("button", { name: "Salvar modelo" }).click();
+  await expect(page.getByText("Modelo salvo").first()).toBeVisible();
   await page.getByRole("switch", { name: "Usar ficha de anamnese" }).click();
-  await page.getByRole("button", { name: "Salvar" }).first().click();
-  await expect(page.getByText("Alterações salvas").first()).toBeVisible();
+  await expect(page.getByText("Ficha de anamnese ligada").first()).toBeVisible();
 
   await page.context().clearCookies();
   await loginAsMember(page, request, slug, "reception");
