@@ -330,6 +330,13 @@
       "when": 1796410450526,
       "tag": "0046_preco_combinado_aviso",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796502713664,
+      "tag": "0047_anamnese_por_servico",
+      "breakpoints": true
     }
   ]
 }

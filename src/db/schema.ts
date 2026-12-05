@@ -396,6 +396,24 @@ export const serviceCategories = pgTable(
   ],
 );
 
+/** Modelos de ficha de anamnese do salão, com nome (cada serviço escolhe o seu). Validado em `server/anamnesis`. */
+export const anamnesisTemplates = pgTable(
+  "anamnesis_templates",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: tenantIdColumn(),
+    name: text("name").notNull(),
+    fields: jsonb("fields").$type<unknown[]>().notNull().default(sql`'[]'::jsonb`),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+    updatedAt: timestamptz("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    unique("anamnesis_templates_tenant_id_id_unique").on(t.tenantId, t.id),
+    uniqueIndex("anamnesis_templates_tenant_name_idx").on(t.tenantId, sql`lower(${t.name})`),
+    check("anamnesis_templates_name_check", sql`length(btrim(${t.name})) between 1 and 60`),
+  ],
+);
+
 export const services = pgTable(
   "services",
   {
@@ -412,10 +430,20 @@ export const services = pgTable(
     sortOrder: integer("sort_order").notNull().default(0),
     /** Categoria opcional; sem ela o serviço aparece em "Outros serviços". */
     categoryId: uuid("category_id"),
+    /** Modelo de ficha de anamnese que o cliente preenche ao agendar este serviço (opcional). */
+    anamnesisTemplateId: uuid("anamnesis_template_id"),
+    /** Com modelo: ligado, o cliente não agenda sem preencher; desligado, pode pular. */
+    anamnesisRequired: boolean("anamnesis_required").notNull().default(false),
     archivedAt: timestamptz("archived_at"),
     createdAt: timestamptz("created_at").notNull().defaultNow(),
   },
   (t) => [
+    foreignKey({
+      name: "services_anamnesis_template_fk",
+      columns: [t.tenantId, t.anamnesisTemplateId],
+      foreignColumns: [anamnesisTemplates.tenantId, anamnesisTemplates.id],
+    }),
+    check("services_anamnesis_required_check", sql`${t.anamnesisRequired} = false or ${t.anamnesisTemplateId} is not null`),
     foreignKey({
       name: "services_category_fk",
       columns: [t.tenantId, t.categoryId],
@@ -1378,5 +1406,41 @@ export const anamnesisRecords = pgTable(
       columns: [t.tenantId, t.customerId],
       foreignColumns: [customers.tenantId, customers.id],
     }).onDelete("cascade"),
+  ],
+);
+
+/**
+ * Respostas da ficha de anamnese enviadas pelo cliente ao agendar (uma por agendamento). Ficam presas ao
+ * agendamento; só vão para a ficha do cliente direto quando o cliente foi criado por este agendamento.
+ * Dado de saúde.
+ */
+export const bookingAnamnesis = pgTable(
+  "booking_anamnesis",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: tenantIdColumn(),
+    bookingId: uuid("booking_id").notNull(),
+    customerId: uuid("customer_id").notNull(),
+    answers: jsonb("answers").$type<unknown[]>().notNull().default(sql`'[]'::jsonb`),
+    skipped: boolean("skipped").notNull().default(false),
+    consentAt: timestamptz("consent_at"),
+    importedAt: timestamptz("imported_at"),
+    importedByUserId: uuid("imported_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    unique("booking_anamnesis_booking_unique").on(t.bookingId),
+    index("booking_anamnesis_customer_idx").on(t.tenantId, t.customerId),
+    foreignKey({
+      name: "booking_anamnesis_booking_fk",
+      columns: [t.tenantId, t.bookingId],
+      foreignColumns: [bookings.tenantId, bookings.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "booking_anamnesis_customer_fk",
+      columns: [t.tenantId, t.customerId],
+      foreignColumns: [customers.tenantId, customers.id],
+    }).onDelete("cascade"),
+    check("booking_anamnesis_skipped_check", sql`${t.skipped} = false or (${t.consentAt} is null and ${t.answers} = '[]'::jsonb)`),
   ],
 );
