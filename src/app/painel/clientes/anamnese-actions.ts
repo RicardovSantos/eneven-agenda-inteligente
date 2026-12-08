@@ -4,10 +4,10 @@ import { revalidatePath } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { AnamnesisError } from "@/lib/anamnesis";
+import { AnamnesisError, type AnamnesisAnswer } from "@/lib/anamnesis";
 import type { PanelActor } from "@/server/agenda/panel-ops";
 import { requireTenantSession } from "@/server/auth/guard";
-import { deleteAnamnesis, saveAnamnesis } from "@/server/anamnesis";
+import { deleteAnamnesis, getBookingAnamnesis, importBookingAnamnesis, saveAnamnesis } from "@/server/anamnesis";
 
 export type AnamnesisActionResult =
   | { ok: true; message: string }
@@ -36,11 +36,45 @@ async function run(label: string, message: string, work: (a: PanelActor) => Prom
   }
 }
 
-export async function saveAnamnesisAction(customerId: string, answers: unknown, consent: boolean): Promise<AnamnesisActionResult> {
+export async function saveAnamnesisAction(
+  customerId: string,
+  answers: unknown,
+  consent: boolean,
+  templateId?: string,
+): Promise<AnamnesisActionResult> {
   const id = uuid.safeParse(customerId);
   if (!id.success) return { ok: false, error: "Cliente não encontrado." };
+  const template = templateId === undefined ? undefined : uuid.safeParse(templateId);
+  if (template && !template.success) return { ok: false, error: "Modelo não encontrado." };
   return run("salvar anamnese", "Ficha salva.", async (a) => {
-    await saveAnamnesis(await getDb(), a, id.data, { answers, consent: consent === true });
+    await saveAnamnesis(await getDb(), a, id.data, { answers, consent: consent === true, templateId: template?.data });
+  });
+}
+
+export type BookingAnamnesisResult =
+  | { ok: true; status: "filled" | "skipped" | "pending_import" | "none"; answers: AnamnesisAnswer[] }
+  | { ok: false };
+
+/** Ficha enviada pelo cliente neste agendamento. Qualquer recusa (módulo desligado, suporte, escopo) esconde o bloco. */
+export async function getBookingAnamnesisAction(bookingId: string): Promise<BookingAnamnesisResult> {
+  const id = uuid.safeParse(bookingId);
+  if (!id.success) return { ok: false };
+  try {
+    const view = await getBookingAnamnesis(await getDb(), await actor(), id.data);
+    return { ok: true, status: view.status, answers: view.answers };
+  } catch (error) {
+    if (error instanceof AnamnesisError) return { ok: false };
+    unstable_rethrow(error);
+    console.error("Falha ao ler a ficha do agendamento", error instanceof Error ? error.name : error);
+    return { ok: false };
+  }
+}
+
+export async function importBookingAnamnesisAction(bookingId: string): Promise<AnamnesisActionResult> {
+  const id = uuid.safeParse(bookingId);
+  if (!id.success) return { ok: false, error: "Agendamento não encontrado." };
+  return run("importar anamnese", "Ficha atualizada com as respostas do cliente.", async (a) => {
+    await importBookingAnamnesis(await getDb(), a, id.data);
   });
 }
 

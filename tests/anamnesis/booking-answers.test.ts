@@ -1,8 +1,10 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
-import { anamnesisRecords, anamnesisSettings, bookingAnamnesis, bookings, customers, services } from "@/db/schema";
+import { anamnesisRecords, anamnesisSettings, bookingAnamnesis, bookings, customers, professionals, services, users } from "@/db/schema";
 import type { Db } from "@/db/types";
 import type { AnamnesisField } from "@/lib/anamnesis";
+import { AnamnesisError, getAnamnesis, getBookingAnamnesis, importBookingAnamnesis } from "@/server/anamnesis";
+import type { PanelActor } from "@/server/agenda/panel-ops";
 import { saveTemplate } from "@/server/anamnesis/templates";
 import { bookPublic } from "@/server/public/booking";
 import { resetRateLimitsForTests } from "@/server/security/limits";
@@ -154,5 +156,82 @@ describe("ficha de anamnese no agendamento público", () => {
     ).rejects.toThrow("falha na ficha");
     expect(await countBookings()).toBe(0);
     expect(await db.select().from(customers).where(eq(customers.tenantId, seed.tenantId))).toHaveLength(0);
+  });
+});
+
+describe("equipe vê e importa a ficha enviada pelo cliente", () => {
+  const code = async (p: Promise<unknown>) => {
+    try { await p; } catch (e) { return e instanceof AnamnesisError ? e.code : `outro: ${String(e)}`; }
+    return "ok";
+  };
+  const bookingIds = async () => (await db.select({ id: bookings.id }).from(bookings).where(eq(bookings.tenantId, seed.tenantId)).orderBy(bookings.startsAt)).map((b) => b.id);
+  const at = (hour: number) => new Date(`2030-01-07T${String(hour).padStart(2, "0")}:00:00.000-03:00`).toISOString();
+
+  /** Primeiro agendamento cria a ficha; o segundo (mesmo telefone) fica pendente. */
+  async function twoBookings() {
+    await setup(true);
+    await book({ anamnesis: answered, startsAt: at(10) });
+    await book({ anamnesis: { skipped: false, consent: true, answers: { alergia: { value: "no" }, obs: "Pele seca" } }, startsAt: at(11) });
+    const [first, second] = await bookingIds();
+    return { first, second };
+  }
+
+  it("mostra preenchida, pendente, pulada e nenhuma", async () => {
+    const { first, second } = await twoBookings();
+    expect((await getBookingAnamnesis(db, owner, first)).status).toBe("filled");
+    const pending = await getBookingAnamnesis(db, owner, second);
+    expect(pending.status).toBe("pending_import");
+    expect(pending.answers).toHaveLength(2);
+
+    await db.update(services).set({ anamnesisRequired: false }).where(eq(services.id, seed.serviceIds[0]));
+    await book({ anamnesis: { skipped: true, consent: false }, startsAt: at(12) });
+    const third = (await bookingIds())[2];
+    expect((await getBookingAnamnesis(db, owner, third)).status).toBe("skipped");
+
+    await db.update(anamnesisSettings).set({ enabled: false }).where(eq(anamnesisSettings.tenantId, seed.tenantId));
+    expect(await code(getBookingAnamnesis(db, owner, first))).toBe("disabled");
+  });
+
+  it("importar mescla na ficha sem apagar outras respostas e não duplica ao repetir", async () => {
+    const { second } = await twoBookings();
+    const customerId = (await getBookingAnamnesis(db, owner, second)).customerId;
+    // Resposta que só existe na ficha antiga e deve sobreviver.
+    const [record] = await db.select().from(anamnesisRecords);
+    await db.update(anamnesisRecords).set({ answers: [...(record.answers as unknown[]), { id: "antiga", label: "Só na ficha", type: "short", value: "x", alert: false }] });
+
+    await importBookingAnamnesis(db, owner, second);
+    await importBookingAnamnesis(db, owner, second);
+    const { record: merged } = await getAnamnesis(db, owner, customerId);
+    const byLabel = Object.fromEntries(merged!.answers.map((a) => [a.label, a.value]));
+    expect(byLabel).toMatchObject({ "Tem alergia?": "no", Observações: "Pele seca", "Só na ficha": "x" });
+    expect(merged!.answers).toHaveLength(3);
+    expect((await getBookingAnamnesis(db, owner, second)).status).toBe("filled");
+    const [row] = await db.select().from(bookingAnamnesis).where(eq(bookingAnamnesis.bookingId, second));
+    expect(row.importedByUserId).toBe(owner.userId);
+  });
+
+  it("recusa importar quando foi pulada ou não há ficha", async () => {
+    await setup(false);
+    await book({ anamnesis: { skipped: true, consent: false } });
+    const [id] = await bookingIds();
+    expect(await code(importBookingAnamnesis(db, owner, id))).toBe("not_found");
+    expect(await code(importBookingAnamnesis(db, owner, crypto.randomUUID()))).toBe("not_found");
+  });
+
+  it("profissional que nunca atendeu o cliente não vê nem importa; sem módulo, recusa", async () => {
+    const { second } = await twoBookings();
+    const [staffUser] = await db.insert(users).values({ name: "Outra", email: "outra-pro@example.com" }).returning();
+    const [other] = await db.insert(professionals).values({ tenantId: seed.tenantId, name: "Outra", userId: staffUser.id }).returning();
+    expect(other.id).toBeTruthy();
+    const staff: PanelActor = { tenantId: seed.tenantId, userId: staffUser.id, role: "staff" };
+    expect(await code(getBookingAnamnesis(db, staff, second))).toBe("not_found");
+    expect(await code(importBookingAnamnesis(db, staff, second))).toBe("not_found");
+  });
+
+  it("não alcança agendamento de outro salão", async () => {
+    const { second } = await twoBookings();
+    const other = await seedBookable(db);
+    const stranger: PanelActor = { tenantId: other.tenantId, userId: other.ownerId, role: "owner" };
+    expect(await code(getBookingAnamnesis(db, stranger, second))).toBe("not_found");
   });
 });

@@ -6,11 +6,15 @@ import { useRef, useState, useTransition } from "react";
 import { deleteAnamnesisAction, saveAnamnesisAction } from "@/app/painel/clientes/anamnese-actions";
 import { Button } from "@/components/ui/button";
 import { AnamnesisFields } from "@/components/anamnesis/anamnesis-fields";
+import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
 import type { AnamnesisAnswer, AnamnesisField } from "@/lib/anamnesis";
 
 export type AnamnesisView = {
   fields: AnamnesisField[];
+  /** Modelos do salão (para "Preencher com o modelo"); só aparece quando há mais de um. */
+  templates: Array<{ id: string; name: string; fields: AnamnesisField[] }>;
   record: { answers: AnamnesisAnswer[]; updatedAt: string } | null;
   canDelete: boolean;
 };
@@ -109,15 +113,19 @@ function AnamnesisForm({ customerId, view, onClose }: { customerId: string; view
   const [pending, start] = useTransition();
   const [draft, setDraft] = useState<Draft>(() => draftFrom(view.fields, view.record?.answers ?? []));
   const [consent, setConsent] = useState(false);
+  const [templateId, setTemplateId] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const set = (id: string, value: unknown) => setDraft((d) => ({ ...d, [id]: value }));
+  // Com um modelo escolhido, só as perguntas dele; sem escolha, todas (união dos modelos).
+  const template = view.templates.find((t) => t.id === templateId);
+  const fields = template ? template.fields : view.fields;
 
   function submit() {
     setErrors({});
     setFormError(null);
     start(async () => {
-      const result = await saveAnamnesisAction(customerId, draft, consent).catch(() => null);
+      const result = await saveAnamnesisAction(customerId, draft, consent, template?.id).catch(() => null);
       if (!result) return setFormError("Não foi possível concluir agora. Tente novamente em instantes.");
       if (result.ok) {
         toast.show(result.message);
@@ -153,7 +161,23 @@ function AnamnesisForm({ customerId, view, onClose }: { customerId: string; view
     >
       <h2 id="titulo-anamnese-form" className="m-0 font-display text-xl font-semibold">Ficha de anamnese</h2>
 
-      <AnamnesisFields fields={view.fields} draft={draft} errors={errors} idPrefix="anm" onChange={set} />
+      {view.templates.length > 1 ? (
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="anm-modelo">Preencher com o modelo</Label>
+          <Select id="anm-modelo" value={templateId} onChange={(e) => {
+              const next = view.templates.find((t) => t.id === e.target.value);
+              setTemplateId(e.target.value);
+              // Os ids das perguntas podem mudar entre o modelo e a união: refaz o rascunho pelas respostas salvas.
+              setDraft(draftFrom(next ? next.fields : view.fields, view.record?.answers ?? []));
+              setErrors({});
+            }}>
+            <option value="">Todas as perguntas</option>
+            {view.templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </Select>
+        </div>
+      ) : null}
+
+      <AnamnesisFields fields={fields} draft={draft} errors={errors} idPrefix="anm" onChange={set} />
 
       {!view.record ? (
         <label className="flex cursor-pointer items-start gap-2 rounded-field bg-canvas p-3 text-sm">

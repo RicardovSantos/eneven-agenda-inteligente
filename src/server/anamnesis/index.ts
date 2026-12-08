@@ -1,5 +1,5 @@
 import { and, asc, eq } from "drizzle-orm";
-import { anamnesisRecords, anamnesisSettings, anamnesisTemplates } from "@/db/schema";
+import { anamnesisRecords, anamnesisSettings, anamnesisTemplates, bookingAnamnesis, bookings } from "@/db/schema";
 import type { Db } from "@/db/types";
 import {
   AnamnesisError,
@@ -167,4 +167,93 @@ export async function deleteAnamnesis(db: Db, actor: PanelActor, customerId: str
   await withTenant(db, actor.tenantId, (tx) =>
     tx.delete(anamnesisRecords).where(and(eq(anamnesisRecords.tenantId, actor.tenantId), eq(anamnesisRecords.customerId, customerId))),
   );
+}
+
+export type BookingAnamnesisView = {
+  /** `filled`: preenchida (já na ficha do cliente); `pending_import`: aguarda a equipe importar; `none`: nada enviado. */
+  status: "filled" | "skipped" | "pending_import" | "none";
+  customerId: string;
+  answers: AnamnesisAnswer[];
+};
+
+/** Cliente do agendamento (ou "não encontrado"), antes de checar módulo e escopo. */
+async function bookingCustomerId(db: Db, tenantId: string, bookingId: string): Promise<string> {
+  const row = await withTenant(db, tenantId, async (tx) => {
+    const [found] = await tx
+      .select({ customerId: bookings.customerId })
+      .from(bookings)
+      .where(and(eq(bookings.tenantId, tenantId), eq(bookings.id, bookingId)))
+      .limit(1);
+    return found;
+  });
+  if (!row) throw new AnamnesisError("not_found", "Agendamento não encontrado.");
+  return row.customerId;
+}
+
+/**
+ * Ficha que o cliente enviou ao agendar. Mesmas regras de acesso da ficha do cliente: módulo ligado e, para o
+ * profissional, só clientes que ele já atendeu.
+ */
+export async function getBookingAnamnesis(db: Db, actor: PanelActor, bookingId: string): Promise<BookingAnamnesisView> {
+  const customerId = await bookingCustomerId(db, actor.tenantId, bookingId);
+  await access(db, actor, customerId);
+  const row = await withTenant(db, actor.tenantId, async (tx) => {
+    const [found] = await tx
+      .select({ answers: bookingAnamnesis.answers, skipped: bookingAnamnesis.skipped, importedAt: bookingAnamnesis.importedAt })
+      .from(bookingAnamnesis)
+      .where(and(eq(bookingAnamnesis.tenantId, actor.tenantId), eq(bookingAnamnesis.bookingId, bookingId)))
+      .limit(1);
+    return found;
+  });
+  if (!row) return { status: "none", customerId, answers: [] };
+  if (row.skipped) return { status: "skipped", customerId, answers: [] };
+  return {
+    status: row.importedAt ? "filled" : "pending_import",
+    customerId,
+    answers: row.answers as AnamnesisAnswer[],
+  };
+}
+
+/**
+ * Passa as respostas pendentes para a ficha do cliente: a resposta nova substitui a da mesma pergunta e as demais
+ * ficam. Importar de novo não repete nada.
+ */
+export async function importBookingAnamnesis(db: Db, actor: PanelActor, bookingId: string): Promise<void> {
+  const customerId = await bookingCustomerId(db, actor.tenantId, bookingId);
+  await access(db, actor, customerId);
+  await withTenant(db, actor.tenantId, async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(bookingAnamnesis)
+      .where(and(eq(bookingAnamnesis.tenantId, actor.tenantId), eq(bookingAnamnesis.bookingId, bookingId)))
+      .limit(1)
+      .for("update");
+    if (!row || row.skipped) throw new AnamnesisError("not_found", "Não há ficha enviada neste agendamento.");
+    if (row.importedAt) return;
+    const incoming = row.answers as AnamnesisAnswer[];
+    const now = new Date();
+    const [existing] = await tx
+      .select({ id: anamnesisRecords.id, answers: anamnesisRecords.answers })
+      .from(anamnesisRecords)
+      .where(and(eq(anamnesisRecords.tenantId, actor.tenantId), eq(anamnesisRecords.customerId, customerId)))
+      .limit(1);
+    if (existing) {
+      await tx
+        .update(anamnesisRecords)
+        .set({ answers: mergeAnswersIntoRecord(existing.answers as AnamnesisAnswer[], incoming), filledByUserId: actor.userId, updatedAt: now })
+        .where(and(eq(anamnesisRecords.tenantId, actor.tenantId), eq(anamnesisRecords.id, existing.id)));
+    } else {
+      await tx.insert(anamnesisRecords).values({
+        tenantId: actor.tenantId,
+        customerId,
+        answers: incoming,
+        consentAt: row.consentAt ?? now,
+        filledByUserId: actor.userId,
+      });
+    }
+    await tx
+      .update(bookingAnamnesis)
+      .set({ importedAt: now, importedByUserId: actor.userId })
+      .where(and(eq(bookingAnamnesis.tenantId, actor.tenantId), eq(bookingAnamnesis.id, row.id)));
+  });
 }
