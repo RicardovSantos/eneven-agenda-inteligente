@@ -780,7 +780,7 @@ function ServiceForm({
                 </span>
                 <FieldError>{errors.anamnesisTemplateId}</FieldError>
                 {anamnesisTemplateId !== "" ? (
-                  <div className="flex min-h-11 items-center justify-between gap-3">
+                  <div className="mt-2 flex min-h-11 items-center justify-between gap-3 rounded-field bg-canvas px-3 py-2">
                     <div className="flex min-w-0 flex-col gap-0.5">
                       <span className="text-sm font-semibold">Obrigatória para agendar</span>
                       <span className="text-[0.8125rem] text-ink-muted">

@@ -84,7 +84,7 @@ export function AnamnesisStep({
             onChange={onDraftChange}
           />
           <div className="flex flex-col gap-1.5">
-            <label className="flex cursor-pointer items-start gap-3 text-sm leading-snug">
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm leading-snug">
               <input
                 type="checkbox"
                 name="anamnesis-consent"

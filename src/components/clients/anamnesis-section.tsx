@@ -51,7 +51,7 @@ export function AnamnesisSection({ customerId, view, canEdit }: { customerId: st
         {canEdit ? (
           <button
             type="button"
-            className="min-h-8 cursor-pointer text-sm font-semibold text-primary hover:underline"
+            className="min-h-11 cursor-pointer px-1 text-sm font-semibold text-primary hover:underline"
             onClick={() => {
               setEditing(true);
               dialog.current?.showModal();
