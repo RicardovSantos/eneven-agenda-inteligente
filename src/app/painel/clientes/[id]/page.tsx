@@ -12,6 +12,7 @@ import { panelBookingOptions } from "@/server/agenda/booking-options";
 import { localDateOf } from "@/server/agenda/time";
 import { listServices } from "@/server/catalog";
 import { AnamnesisError, getAnamnesis } from "@/server/anamnesis";
+import { listTemplates } from "@/server/anamnesis/templates";
 import { ClientError, getClientProfile } from "@/server/clients";
 import { requireOnboarded } from "@/server/panel/onboarding-gate";
 import { isTenantActive, isTenantReleased } from "@/server/tenants/release";
@@ -114,8 +115,10 @@ async function loadAnamnesis(
   if (support) return null;
   try {
     const { fields, record } = await getAnamnesis(db, actor, customerId);
+    const templates = (await listTemplates(db, actor.tenantId)).map((t) => ({ id: t.id, name: t.name, fields: t.fields }));
     return {
       fields,
+      templates,
       record: record
         ? {
             answers: record.answers,

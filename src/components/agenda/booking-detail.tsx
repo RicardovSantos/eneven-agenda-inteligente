@@ -25,6 +25,7 @@ import { firstName } from "@/lib/whatsapp";
 import { cn } from "@/lib/utils";
 import type { DayBooking } from "@/server/agenda/panel-queries";
 import { localDateOf } from "@/server/agenda/time";
+import { BookingAnamnesisNote } from "./booking-anamnesis-note";
 import { SlotField, type SlotSelection } from "./slot-field";
 import { PersonLabel } from "@/components/media/person-avatar";
 import { StatusPill } from "./shared";
@@ -232,6 +233,8 @@ export function BookingDetail({
           </Row>
           {booking.notes ? <Row label="Observação">{booking.notes}</Row> : null}
         </dl>
+
+        <BookingAnamnesisNote bookingId={booking.id} readOnly={readOnly} />
 
         {booking.whatsappHistory?.length ? (
           <section aria-label="Histórico de mensagens WhatsApp" className="rounded-2xl bg-canvas p-4 text-sm">

@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { and, asc, eq } from "drizzle-orm";
 import sharp from "sharp";
 import {
+  anamnesisSettings,
   bookingServices,
   bookings,
   customers,
@@ -14,6 +15,8 @@ import {
   users,
 } from "@/db/schema";
 import type { Db } from "@/db/types";
+import type { AnamnesisField } from "@/lib/anamnesis";
+import { saveTemplate } from "@/server/anamnesis/templates";
 import { defaultBusinessHours } from "@/lib/weekly-hours";
 import { cancelBooking, createBooking, setBookingStatus } from "@/server/agenda/bookings";
 import { addDaysToDate, localDateOf, weekdayOf, zonedInstant } from "@/server/agenda/time";
@@ -57,6 +60,14 @@ export type SeedTenantOptions = {
   services?: Array<{ name: string; durationMin: number; priceCents: number; visible?: boolean }>;
   /** Profissionais além da dona (que se chama "Bia"). */
   extraProfessionals?: string[];
+  /**
+   * Liga a ficha de anamnese e cria modelos com nome, ligando-os a serviços pelo índice (ordem de `services`).
+   * `fields` aceita só `label` e `type` (e `required`); o resto é preenchido.
+   */
+  anamnesis?: {
+    templates: Array<{ name: string; fields: Array<{ label: string; type?: AnamnesisField["type"]; required?: boolean; options?: string[]; detail?: boolean }> }>;
+    links: Array<{ serviceIndex: number; templateIndex: number; required?: boolean }>;
+  };
 };
 
 const DEFAULT_SERVICES: NonNullable<SeedTenantOptions["services"]> = [
@@ -138,6 +149,31 @@ export async function seedE2eTenant(db: Db, options: SeedTenantOptions = {}) {
       hours: weekdayHours,
     });
     professionalIds.push(id);
+  }
+  if (options.anamnesis) {
+    const owner = { tenantId, userId, role: "owner" as const };
+    const templateIds: string[] = [];
+    for (const template of options.anamnesis.templates) {
+      const fields = template.fields.map((f, index) => ({
+        id: `p${index + 1}`,
+        label: f.label,
+        type: f.type ?? "yesno",
+        required: f.required === true,
+        options: f.options ?? [],
+        detail: f.detail === true,
+        alert: false,
+      }));
+      templateIds.push((await saveTemplate(db, owner, { name: template.name, fields })).id);
+    }
+    await withTenant(db, tenantId, async (tx) => {
+      await tx.insert(anamnesisSettings).values({ tenantId, enabled: true }).onConflictDoUpdate({ target: anamnesisSettings.tenantId, set: { enabled: true } });
+      for (const link of options.anamnesis!.links) {
+        await tx
+          .update(services)
+          .set({ anamnesisTemplateId: templateIds[link.templateIndex], anamnesisRequired: link.required === true })
+          .where(and(eq(services.tenantId, tenantId), eq(services.id, serviceIds[link.serviceIndex])));
+      }
+    });
   }
   return { tenantId, slug, userId, serviceIds, professionalIds };
 }

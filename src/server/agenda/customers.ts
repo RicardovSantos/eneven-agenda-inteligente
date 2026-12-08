@@ -25,7 +25,7 @@ export async function upsertCustomer(
   tenantId: string,
   input: CustomerInput,
   source: "public" | "panel" = "panel",
-): Promise<{ id: string }> {
+): Promise<{ id: string; created: boolean }> {
   const phone = normalizeBrazilPhone(input.phone);
   if (!phone) throw new BookingError("invalid_selection", "Telefone inválido.");
   const name = input.name.trim();
@@ -45,15 +45,17 @@ export async function upsertCustomer(
   if (!row) {
     // Se outra transação criou o mesmo telefone agora, o conflito é ignorado
     // e relemos a linha existente.
-    await tx
+    const inserted = await tx
       .insert(customers)
       .values({ tenantId, name: name || "Cliente", phone, email, ...birth })
-      .onConflictDoNothing({ target: [customers.tenantId, customers.phone] });
+      .onConflictDoNothing({ target: [customers.tenantId, customers.phone] })
+      .returning({ id: customers.id });
     [row] = await find();
     if (!row) throw new Error("Falha ao registrar o cliente");
-    created = true;
+    // Só é "criado" quando esta transação inseriu a linha (em corrida, quem perdeu trata como existente).
+    created = inserted.length > 0;
   }
-  if (created) return { id: row.id };
+  if (created) return { id: row.id, created: true };
 
   const patch: Partial<typeof customers.$inferInsert> = {};
   if (name && (source === "panel" || !row.name.trim())) patch.name = name;
@@ -65,5 +67,5 @@ export async function upsertCustomer(
       .set(patch)
       .where(and(eq(customers.tenantId, tenantId), eq(customers.id, row.id)));
   }
-  return { id: row.id };
+  return { id: row.id, created: false };
 }

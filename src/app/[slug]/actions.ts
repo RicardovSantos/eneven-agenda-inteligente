@@ -2,9 +2,11 @@
 
 import { unstable_rethrow } from "next/navigation";
 import { getDb } from "@/db/client";
+import { getPublicAnamnesisForm, type PublicAnamnesisForm } from "@/server/anamnesis/public-form";
 import { BookingError } from "@/server/agenda/errors";
 import { bookPublic, type BookResult } from "@/server/public/booking";
 import {
+  anamnesisFormInputSchema,
   datesInputSchema,
   MESSAGES,
   slotsInputSchema,
@@ -79,5 +81,23 @@ export async function bookAction(slug: string, input: unknown): Promise<BookResu
     unstable_rethrow(error);
     console.error("Falha ao reservar", error instanceof Error ? error.name : error);
     return { ok: false, code: "error", error: MESSAGES.generic };
+  }
+}
+
+/** Perguntas da ficha de saúde dos serviços escolhidos (`null` = sem formulário). Não lê ficha de ninguém. */
+export async function getAnamnesisFormAction(
+  slug: string,
+  input: unknown,
+): Promise<{ ok: true; form: PublicAnamnesisForm | null } | Failure> {
+  const parsed = anamnesisFormInputSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: GENERIC_READ_ERROR };
+  try {
+    const tenant = await resolveForRead(slug);
+    if ("ok" in tenant) return tenant;
+    return { ok: true, form: await getPublicAnamnesisForm(await getDb(), tenant.tenantId, parsed.data.serviceIds) };
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("Falha ao montar a ficha pública", error instanceof Error ? error.name : error);
+    return { ok: false, error: GENERIC_READ_ERROR };
   }
 }

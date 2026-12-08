@@ -47,7 +47,12 @@ export type ServiceItem = {
   categoryName: string | null;
   archived: boolean;
   professionalIds: string[];
+  anamnesisTemplateId: string | null;
+  anamnesisRequired: boolean;
 };
+
+/** Modelos de ficha de anamnese do salão e se o módulo está ligado (para o seletor do serviço). */
+export type AnamnesisOptions = { enabled: boolean; templates: Array<{ id: string; name: string }> };
 
 export type ProfessionalOption = {
   id: string;
@@ -66,10 +71,12 @@ export function ServicesScreen({
   services,
   professionals,
   canEdit,
+  anamnesis = { enabled: false, templates: [] },
 }: {
   services: ServiceItem[];
   professionals: ProfessionalOption[];
   canEdit: boolean;
+  anamnesis?: AnamnesisOptions;
 }) {
   const [selection, setSelection] = useState<Selection>(null);
   const [showArchived, setShowArchived] = useState(false);
@@ -394,6 +401,7 @@ export function ServicesScreen({
           categories={categoryNames}
           professionals={professionals}
           canEdit={canEdit}
+          anamnesis={anamnesis}
           onDone={(created) => {
             if (created) setSelection(null);
           }}
@@ -555,11 +563,13 @@ function ServiceForm({
   categories,
   professionals,
   canEdit,
+  anamnesis,
   onDone,
   onClose,
   onArchive,
 }: {
   service?: ServiceItem;
+  anamnesis: AnamnesisOptions;
   /** Categorias que já existem (sugestões do campo). */
   categories: string[];
   professionals: ProfessionalOption[];
@@ -581,6 +591,8 @@ function ServiceForm({
   );
   const [visible, setVisible] = useState(service?.visible ?? true);
   const [categoryName, setCategoryName] = useState(service?.categoryName ?? "");
+  const [anamnesisTemplateId, setAnamnesisTemplateId] = useState(service?.anamnesisTemplateId ?? "");
+  const [anamnesisRequired, setAnamnesisRequired] = useState(service?.anamnesisRequired ?? false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   // Só quem está ativo é oferecido. Quem foi desativado mantém o vínculo (não sai de
@@ -604,6 +616,8 @@ function ServiceForm({
         visible,
         categoryName,
         professionalIds,
+        anamnesisTemplateId,
+        anamnesisRequired: anamnesisTemplateId !== "" && anamnesisRequired,
       });
       setErrors(result.fieldErrors ?? {});
       if (result.ok) {
@@ -729,6 +743,62 @@ function ServiceForm({
           </span>
           <FieldError>{errors.bufferAfterMin}</FieldError>
         </div>
+
+        {canEdit ? (
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="s-ficha" className="font-semibold">Ficha de anamnese</Label>
+            {anamnesis.templates.length === 0 ? (
+              <p className="m-0 text-[0.8125rem] leading-snug text-ink-muted">
+                Para pedir uma ficha de saúde ao agendar este serviço, crie um modelo em{" "}
+                <Link href="/painel/configuracoes/anamnese" className="font-semibold text-primary underline">
+                  Configurações, Ficha de anamnese
+                </Link>
+                .
+              </p>
+            ) : (
+              <>
+                <Select
+                  id="s-ficha"
+                  value={anamnesisTemplateId}
+                  onChange={(e) => {
+                    setAnamnesisTemplateId(e.target.value);
+                    if (e.target.value === "") setAnamnesisRequired(false);
+                  }}
+                  aria-invalid={errors.anamnesisTemplateId ? true : undefined}
+                >
+                  <option value="">Nenhuma (não pede ficha)</option>
+                  {anamnesis.templates.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </Select>
+                <span className="text-[0.8125rem] text-ink-muted">
+                  {anamnesis.enabled
+                    ? "O cliente preenche essa ficha ao agendar este serviço."
+                    : "A ficha de anamnese está desligada nas configurações, por isso ainda não aparece para o cliente."}
+                </span>
+                <FieldError>{errors.anamnesisTemplateId}</FieldError>
+                {anamnesisTemplateId !== "" ? (
+                  <div className="mt-2 flex min-h-11 items-center justify-between gap-3 rounded-field bg-canvas px-3 py-2">
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <span className="text-sm font-semibold">Obrigatória para agendar</span>
+                      <span className="text-[0.8125rem] text-ink-muted">
+                        Desligado, o cliente vê o botão Pular e preenche no local.
+                      </span>
+                    </div>
+                    <Switch
+                      checked={anamnesisRequired}
+                      onCheckedChange={setAnamnesisRequired}
+                      label="Ficha obrigatória para agendar"
+                      disabled={readOnly || pending}
+                    />
+                  </div>
+                ) : null}
+              </>
+            )}
+          </div>
+        ) : null}
 
         <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
           <legend className="mb-2 text-sm font-semibold">Quem faz este serviço</legend>

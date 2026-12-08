@@ -57,6 +57,8 @@ export const bookInputSchema = z.object({
   /** Aniversário opcional (só dia e mês), para o salão parabenizar. Os dois juntos ou nenhum. */
   birthDay: z.number().int().nullable().optional(),
   birthMonth: z.number().int().nullable().optional(),
+  /** Ficha de saúde do agendamento. O servidor decide se há formulário e confere tudo (ver `server/anamnesis`). */
+  anamnesis: z.object({ skipped: z.boolean(), consent: z.boolean(), answers: z.unknown().optional() }).optional(),
 }).superRefine((value, ctx) => {
   const day = value.birthDay ?? null;
   const month = value.birthMonth ?? null;
@@ -66,6 +68,8 @@ export const bookInputSchema = z.object({
   }
 });
 export type BookInput = z.input<typeof bookInputSchema>;
+
+export const anamnesisFormInputSchema = z.object({ serviceIds: selection.serviceIds });
 
 export const rescheduleInputSchema = z.object({ startsAt: z.iso.datetime({ offset: true }) });
 

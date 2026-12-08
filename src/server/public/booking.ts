@@ -1,4 +1,7 @@
 import type { Db } from "@/db/types";
+import { AnamnesisError } from "@/lib/anamnesis";
+import { checkBookingAnamnesis, saveBookingAnamnesis } from "@/server/anamnesis/booking-answers";
+import { getPublicAnamnesisForm } from "@/server/anamnesis/public-form";
 import { BookingError, SLOT_TAKEN_MESSAGE, type BookingErrorCode } from "@/server/agenda/errors";
 import { createBooking } from "@/server/agenda/bookings";
 import { depositBaseUrl, depositOptionsFor, startDepositCharges } from "@/server/deposit/flow";
@@ -23,6 +26,14 @@ export type BookResult =
       booking: BookingView;
     }
   | BookFailure;
+
+/** Erro da ficha vira erro de validação; os campos da ficha vêm como `anamnesis.<id>`. */
+function anamnesisFailure(error: AnamnesisError): BookFailure {
+  const fieldErrors: Record<string, string> = {};
+  for (const [id, message] of Object.entries(error.fieldErrors ?? {})) fieldErrors[`anamnesis.${id}`] = message;
+  if (Object.keys(fieldErrors).length === 0) fieldErrors.anamnesis = error.message;
+  return { ok: false, code: "validation", error: error.message, fieldErrors };
+}
 
 /**
  * Reserva pela página pública. Valida (inclusive o consentimento), aplica o
@@ -65,6 +76,17 @@ export async function bookPublic(
     return { ok: false, code: "slot_taken", error: SLOT_TAKEN_MESSAGE };
   }
 
+  // Ficha de saúde: o formulário vem dos serviços (no servidor) e é conferido antes de criar qualquer coisa.
+  const form = await getPublicAnamnesisForm(db, resolved.tenant.id, input.serviceIds);
+  if (form) {
+    try {
+      checkBookingAnamnesis(form, input.anamnesis);
+    } catch (error) {
+      if (error instanceof AnamnesisError) return anamnesisFailure(error);
+      throw error;
+    }
+  }
+
   const phoneLimit = limitBookingPhone(input.phone);
   if (!phoneLimit.ok) {
     return { ok: false, code: "rate_limited", error: rateLimitMessage(phoneLimit.retryAfterSec) };
@@ -89,6 +111,17 @@ export async function bookPublic(
         },
         source: "public",
         deposit,
+        afterCreate: form
+          ? (tx, ctx) =>
+              saveBookingAnamnesis(tx, {
+                tenantId: resolved.tenant.id,
+                bookingId: ctx.bookingId,
+                customerId: ctx.customerId,
+                customerCreated: ctx.customerCreated,
+                form,
+                input: input.anamnesis,
+              })
+          : undefined,
       },
       now,
     );
@@ -104,6 +137,7 @@ export async function bookPublic(
     if (error instanceof BookingError) {
       return { ok: false, code: error.code, error: error.message };
     }
+    if (error instanceof AnamnesisError) return anamnesisFailure(error);
     console.error("Falha ao criar agendamento público", error instanceof Error ? error.name : error);
     return { ok: false, code: "error", error: MESSAGES.generic };
   }

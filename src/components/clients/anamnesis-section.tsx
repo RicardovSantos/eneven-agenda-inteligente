@@ -5,15 +5,16 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { deleteAnamnesisAction, saveAnamnesisAction } from "@/app/painel/clientes/anamnese-actions";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { AnamnesisFields } from "@/components/anamnesis/anamnesis-fields";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
-import { LIMITS, type AnamnesisAnswer, type AnamnesisField } from "@/lib/anamnesis";
+import type { AnamnesisAnswer, AnamnesisField } from "@/lib/anamnesis";
 
 export type AnamnesisView = {
   fields: AnamnesisField[];
+  /** Modelos do salão (para "Preencher com o modelo"); só aparece quando há mais de um. */
+  templates: Array<{ id: string; name: string; fields: AnamnesisField[] }>;
   record: { answers: AnamnesisAnswer[]; updatedAt: string } | null;
   canDelete: boolean;
 };
@@ -50,7 +51,7 @@ export function AnamnesisSection({ customerId, view, canEdit }: { customerId: st
         {canEdit ? (
           <button
             type="button"
-            className="min-h-8 cursor-pointer text-sm font-semibold text-primary hover:underline"
+            className="min-h-11 cursor-pointer px-1 text-sm font-semibold text-primary hover:underline"
             onClick={() => {
               setEditing(true);
               dialog.current?.showModal();
@@ -112,15 +113,19 @@ function AnamnesisForm({ customerId, view, onClose }: { customerId: string; view
   const [pending, start] = useTransition();
   const [draft, setDraft] = useState<Draft>(() => draftFrom(view.fields, view.record?.answers ?? []));
   const [consent, setConsent] = useState(false);
+  const [templateId, setTemplateId] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const set = (id: string, value: unknown) => setDraft((d) => ({ ...d, [id]: value }));
+  // Com um modelo escolhido, só as perguntas dele; sem escolha, todas (união dos modelos).
+  const template = view.templates.find((t) => t.id === templateId);
+  const fields = template ? template.fields : view.fields;
 
   function submit() {
     setErrors({});
     setFormError(null);
     start(async () => {
-      const result = await saveAnamnesisAction(customerId, draft, consent).catch(() => null);
+      const result = await saveAnamnesisAction(customerId, draft, consent, template?.id).catch(() => null);
       if (!result) return setFormError("Não foi possível concluir agora. Tente novamente em instantes.");
       if (result.ok) {
         toast.show(result.message);
@@ -156,69 +161,23 @@ function AnamnesisForm({ customerId, view, onClose }: { customerId: string; view
     >
       <h2 id="titulo-anamnese-form" className="m-0 font-display text-xl font-semibold">Ficha de anamnese</h2>
 
-      {view.fields.map((f) => {
-        const err = errors[f.id];
-        const id = `anm-${f.id}`;
-        const label = (
-          <Label htmlFor={id}>
-            {f.label}
-            {f.required ? <span aria-hidden="true"> *</span> : null}
-          </Label>
-        );
-        const invalid = err ? true : undefined;
-        return (
-          <div key={f.id} className="flex flex-col gap-1.5">
-            {f.type === "short" ? (
-              <>
-                {label}
-                <Input id={id} value={(draft[f.id] as string) ?? ""} maxLength={LIMITS.short} aria-invalid={invalid} onChange={(e) => set(f.id, e.target.value)} />
-              </>
-            ) : f.type === "long" ? (
-              <>
-                {label}
-                <Textarea id={id} rows={3} value={(draft[f.id] as string) ?? ""} maxLength={LIMITS.long} aria-invalid={invalid} onChange={(e) => set(f.id, e.target.value)} />
-              </>
-            ) : f.type === "choice" ? (
-              <>
-                {label}
-                <Select id={id} value={(draft[f.id] as string) ?? ""} aria-invalid={invalid} onChange={(e) => set(f.id, e.target.value)}>
-                  <option value="">Selecione</option>
-                  {f.options.map((o) => <option key={o} value={o}>{o}</option>)}
-                </Select>
-              </>
-            ) : f.type === "multi" ? (
-              <fieldset className="m-0 flex flex-col gap-0.5 border-0 p-0">
-                <legend className="mb-1 p-0 text-sm font-semibold">
-                  {f.label}
-                  {f.required ? <span aria-hidden="true"> *</span> : null}
-                </legend>
-                {f.options.map((o) => {
-                  const list = (draft[f.id] as string[] | undefined) ?? [];
-                  return (
-                    <label key={o} className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
-                      <input
-                        type="checkbox"
-                        className="size-5"
-                        checked={list.includes(o)}
-                        onChange={(e) => set(f.id, e.target.checked ? [...list, o] : list.filter((x) => x !== o))}
-                      />
-                      {o}
-                    </label>
-                  );
-                })}
-              </fieldset>
-            ) : (
-              <YesNo
-                field={f}
-                value={(draft[f.id] as { value?: string; detail?: string } | undefined) ?? {}}
-                onChange={(v) => set(f.id, v)}
-                invalid={Boolean(err)}
-              />
-            )}
-            {err ? <p role="alert" className="m-0 text-[0.8125rem] text-danger">{err}</p> : null}
-          </div>
-        );
-      })}
+      {view.templates.length > 1 ? (
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="anm-modelo">Preencher com o modelo</Label>
+          <Select id="anm-modelo" value={templateId} onChange={(e) => {
+              const next = view.templates.find((t) => t.id === e.target.value);
+              setTemplateId(e.target.value);
+              // Os ids das perguntas podem mudar entre o modelo e a união: refaz o rascunho pelas respostas salvas.
+              setDraft(draftFrom(next ? next.fields : view.fields, view.record?.answers ?? []));
+              setErrors({});
+            }}>
+            <option value="">Todas as perguntas</option>
+            {view.templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </Select>
+        </div>
+      ) : null}
+
+      <AnamnesisFields fields={fields} draft={draft} errors={errors} idPrefix="anm" onChange={set} />
 
       {!view.record ? (
         <label className="flex cursor-pointer items-start gap-2 rounded-field bg-canvas p-3 text-sm">
@@ -237,42 +196,5 @@ function AnamnesisForm({ customerId, view, onClose }: { customerId: string; view
         ) : null}
       </div>
     </form>
-  );
-}
-
-function YesNo({
-  field,
-  value,
-  onChange,
-  invalid,
-}: {
-  field: AnamnesisField;
-  value: { value?: string; detail?: string };
-  onChange: (v: { value?: string; detail?: string }) => void;
-  invalid: boolean;
-}) {
-  return (
-    <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0" aria-invalid={invalid || undefined}>
-      <legend className="mb-1 p-0 text-sm font-semibold">
-        {field.label}
-        {field.required ? <span aria-hidden="true"> *</span> : null}
-      </legend>
-      <div className="flex gap-2">
-        {[["yes", "Sim"], ["no", "Não"]].map(([v, text]) => (
-          <button
-            key={v}
-            type="button"
-            aria-pressed={value.value === v}
-            onClick={() => onChange({ ...value, value: v })}
-            className={`min-h-11 min-w-20 cursor-pointer rounded-field border px-4 text-sm font-semibold ${value.value === v ? "border-primary bg-primary text-primary-foreground" : "border-line bg-surface"}`}
-          >
-            {text}
-          </button>
-        ))}
-      </div>
-      {field.detail && value.value === "yes" ? (
-        <Input aria-label={`Qual? (${field.label})`} placeholder="Qual?" value={value.detail ?? ""} maxLength={LIMITS.detail} onChange={(e) => onChange({ ...value, detail: e.target.value })} />
-      ) : null}
-    </fieldset>
   );
 }

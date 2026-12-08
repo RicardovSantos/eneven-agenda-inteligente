@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNull, max, notExists, sql } from "drizzle-orm";
-import { professionalServices, professionals, serviceCategories, services } from "@/db/schema";
+import { anamnesisTemplates, professionalServices, professionals, serviceCategories, services } from "@/db/schema";
 import type { Db } from "@/db/types";
 import { withTenant, type TenantTx } from "@/server/tenant-db";
 import { CatalogError, notFoundError, validationError } from "./errors";
@@ -22,6 +22,13 @@ export type ServiceInput = {
   /** Nome da categoria (criada se ainda não existir); vazio tira o serviço de qualquer categoria. */
   categoryName?: string | null;
   professionalIds: string[];
+  /**
+   * Modelo de ficha de anamnese que o cliente preenche ao agendar. Omitido = não mexe no vínculo;
+   * `null` = tira o modelo (e a obrigatoriedade).
+   */
+  anamnesisTemplateId?: string | null;
+  /** Só vale junto de `anamnesisTemplateId`: ligado, o cliente não agenda sem preencher; desligado, pode pular. */
+  anamnesisRequired?: boolean;
 };
 
 export type ServiceRow = {
@@ -37,6 +44,8 @@ export type ServiceRow = {
   categoryName: string | null;
   archivedAt: Date | null;
   professionalIds: string[];
+  anamnesisTemplateId: string | null;
+  anamnesisRequired: boolean;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -129,6 +138,8 @@ export async function listServices(
       categoryName: s.categoryId ? (categoryName.get(s.categoryId) ?? null) : null,
       archivedAt: s.archivedAt,
       professionalIds: byService.get(s.id) ?? [],
+      anamnesisTemplateId: s.anamnesisTemplateId,
+      anamnesisRequired: s.anamnesisRequired,
     }));
   });
 }
@@ -166,7 +177,25 @@ export async function saveService(
       ? await findOrCreateCategory(tx, tenantId, data.categoryName)
       : null;
 
+    // O modelo precisa ser do salão (a chave composta também garante, mas a mensagem fica clara).
+    const templateId = input.anamnesisTemplateId;
+    if (templateId !== undefined && templateId !== null) {
+      const [template] = isUuid(templateId)
+        ? await tx
+            .select({ id: anamnesisTemplates.id })
+            .from(anamnesisTemplates)
+            .where(and(eq(anamnesisTemplates.tenantId, tenantId), eq(anamnesisTemplates.id, templateId)))
+            .limit(1)
+        : [];
+      if (!template) throw validationError({ anamnesisTemplateId: "Modelo de ficha inválido." });
+    }
+    const anamnesis =
+      templateId === undefined
+        ? {}
+        : { anamnesisTemplateId: templateId, anamnesisRequired: templateId !== null && input.anamnesisRequired === true };
+
     const values = {
+      ...anamnesis,
       name: data.name,
       description: data.description,
       categoryId,

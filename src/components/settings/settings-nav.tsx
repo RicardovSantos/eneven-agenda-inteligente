@@ -16,7 +16,7 @@ export function SettingsPageShell({
   return (
     <div className="mx-auto flex w-full max-w-[720px] flex-col gap-6">
       <div className="flex flex-col gap-2">
-        <Link href="/painel/configuracoes" className="text-sm text-primary">
+        <Link href="/painel/configuracoes" className="-mb-1 flex min-h-11 w-fit items-center text-sm text-primary">
           ‹ Configurações
         </Link>
         <h1 className="text-[1.75rem] font-semibold">{title}</h1>
