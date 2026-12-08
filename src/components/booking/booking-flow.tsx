@@ -4,9 +4,10 @@ import { ChevronDown, ChevronLeft, Loader2, Search, Users } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { bookAction, getDatesAction, getSlotsAction } from "@/app/[slug]/actions";
+import { bookAction, getAnamnesisFormAction, getDatesAction, getSlotsAction } from "@/app/[slug]/actions";
 import { FormAlert } from "@/components/auth/form-alert";
 import { TextField } from "@/components/auth/text-field";
+import type { Draft } from "@/components/anamnesis/anamnesis-fields";
 import { BirthdayFields } from "@/components/clients/birthday-fields";
 import { ProgressThread } from "@/components/brand/progress-thread";
 import { ThemeToggle } from "@/components/brand/theme-toggle";
@@ -15,8 +16,10 @@ import type { WeekRow } from "@/lib/week-rows";
 import { formatBRL, formatDuration } from "@/lib/format";
 import { formatBrazilPhone, normalizeBrazilPhone } from "@/lib/phone";
 import { clearSavedCustomer, readSavedCustomer, saveCustomer } from "@/lib/saved-customer";
+import type { PublicAnamnesisForm } from "@/server/anamnesis/public-form";
 import { SLOT_TAKEN_MESSAGE } from "@/server/agenda/errors";
 import type { BookingView } from "@/server/public/view";
+import { ANAMNESIS_CONSENT_MESSAGE, ANAMNESIS_ERROR_PREFIX, AnamnesisStep } from "./anamnesis-step";
 import { Confirmation } from "./confirmation";
 import { DEFAULT_HERO_SUBTITLE, DEFAULT_HERO_TITLE, HeroCarousel } from "./hero-carousel";
 import {
@@ -100,6 +103,13 @@ export function BookingFlow({
   // `true` quando nome e WhatsApp vieram do último agendamento feito neste aparelho.
   const [remembered, setRemembered] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  // Ficha de saúde dos serviços escolhidos: `undefined` carregando, `null` sem ficha.
+  const [anmForm, setAnmForm] = useState<PublicAnamnesisForm | null | undefined>(undefined);
+  const [anmDraft, setAnmDraft] = useState<Draft>({});
+  const [anmConsent, setAnmConsent] = useState(false);
+  const [anmSkipped, setAnmSkipped] = useState(false);
+  const [anmFailed, setAnmFailed] = useState(false);
+  const [anmReload, setAnmReload] = useState(0);
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const router = useRouter();
@@ -164,6 +174,27 @@ export function BookingFlow({
   // (recarregou, ou o horário foi limpo): volta ao passo que falta.
   const view: Step = selected.length === 0 ? 0 : step === 3 && !slot ? 2 : step;
 
+  // Ao chegar em "Seus dados" (ou mudar os serviços), busca a ficha de saúde dos serviços escolhidos.
+  const selectedKey = selectedIds.join(",");
+  useEffect(() => {
+    if (view !== 3) return;
+    let alive = true;
+    getAnamnesisFormAction(tenant.slug, { serviceIds: selectedKey.split(",") })
+      .then((result) => {
+        if (!alive) return;
+        setAnmFailed(!result.ok);
+        setAnmForm(result.ok ? result.form : null);
+      })
+      .catch(() => {
+        if (!alive) return;
+        setAnmFailed(true);
+        setAnmForm(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [view, selectedKey, anmReload, tenant.slug]);
+
   // Cada passo novo abre no topo e leva o foco ao título (leitores de tela e teclado).
   const first = useRef(true);
   useEffect(() => {
@@ -202,6 +233,8 @@ export function BookingFlow({
     setSelectedIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
     setSlot(null);
     setSlotError(null);
+    // Outros serviços, outra ficha: recarrega ao voltar a "Seus dados".
+    setAnmForm(undefined);
   }
 
   function continueFromServices() {
@@ -230,6 +263,24 @@ export function BookingFlow({
     setSlotError(null);
   }
 
+  /** Só as respostas das perguntas que estão no formulário agora (o servidor recusa pergunta de fora). */
+  function anamnesisPayload(f: PublicAnamnesisForm) {
+    if (anmSkipped) return { skipped: true, consent: false };
+    const ids = new Set(f.fields.map((field) => field.id));
+    const answers = Object.fromEntries(Object.entries(anmDraft).filter(([id]) => ids.has(id)));
+    return { skipped: false, consent: anmConsent, answers };
+  }
+
+  /** Leva o foco ao primeiro campo com erro, depois de a tela mostrar as mensagens. */
+  function focusFirstError() {
+    requestAnimationFrame(() => {
+      const target = document.querySelector<HTMLElement>('form [aria-invalid="true"]');
+      if (!target) return;
+      const focusable = target.matches("input, select, textarea, button") ? target : target.querySelector<HTMLElement>("button, input, select, textarea");
+      (focusable ?? target).focus();
+    });
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!slot || pending) return;
@@ -239,9 +290,17 @@ export function BookingFlow({
     if (name.length < 2 || name.length > 80) errors.name = "Informe seu nome (de 2 a 80 caracteres).";
     if (!normalizeBrazilPhone(form.phone)) errors.phone = "Informe um WhatsApp com DDD.";
     if (!form.consent) errors.consent = CONSENT_MESSAGE;
+    if (anmForm === undefined || anmFailed) {
+      setFormError("Ainda não carregamos a ficha de saúde. Aguarde um instante ou tente carregar de novo.");
+      return;
+    }
+    if (anmForm && !anmSkipped && !anmConsent) errors[`${ANAMNESIS_ERROR_PREFIX}consent`] = ANAMNESIS_CONSENT_MESSAGE;
     setFieldErrors(errors);
     setFormError(null);
-    if (Object.keys(errors).length > 0) return;
+    if (Object.keys(errors).length > 0) {
+      focusFirstError();
+      return;
+    }
 
     setPending(true);
     try {
@@ -255,6 +314,7 @@ export function BookingFlow({
         birthDay: form.birthDay ? Number(form.birthDay) : null,
         birthMonth: form.birthMonth ? Number(form.birthMonth) : null,
         consent: form.consent,
+        anamnesis: anmForm ? anamnesisPayload(anmForm) : undefined,
       });
       if (result.ok) {
         saveCustomer({ name, phone: form.phone });
@@ -279,6 +339,7 @@ export function BookingFlow({
       }
       if (result.fieldErrors) setFieldErrors(result.fieldErrors);
       setFormError(result.error);
+      focusFirstError();
     } catch {
       setFormError("Não foi possível agendar agora. Confira sua conexão e tente de novo.");
     } finally {
@@ -688,6 +749,34 @@ export function BookingFlow({
               error={fieldErrors.birthday}
               hint="Só dia e mês, para o estabelecimento te dar os parabéns."
             />
+
+            {anmFailed ? (
+              <div role="alert" className="flex flex-col items-start gap-1 text-sm">
+                <span className="text-danger">Não foi possível carregar a ficha de saúde.</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAnmFailed(false);
+                    setAnmForm(undefined);
+                    setAnmReload((n) => n + 1);
+                  }}
+                  className="min-h-11 font-semibold text-foreground underline underline-offset-4"
+                >
+                  Tentar de novo
+                </button>
+              </div>
+            ) : (
+              <AnamnesisStep
+                form={anmForm}
+                draft={anmDraft}
+                onDraftChange={(id, value) => setAnmDraft((d) => ({ ...d, [id]: value }))}
+                consent={anmConsent}
+                onConsentChange={setAnmConsent}
+                skipped={anmSkipped}
+                onSkippedChange={setAnmSkipped}
+                errors={fieldErrors}
+              />
+            )}
 
             <div className="flex flex-col gap-1.5">
               <label className="flex cursor-pointer items-start gap-3 text-sm leading-snug">

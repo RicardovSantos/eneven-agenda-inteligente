@@ -47,6 +47,11 @@ export type CreateBookingInput = {
    * notificar) com o sinal pendente. `amountFor` recebe o total calculado aqui; 0 = sem sinal (fluxo normal).
    */
   deposit?: { amountFor: (totalCents: number) => number; providerUserId: string; expiresAt: Date };
+  /**
+   * Roda na mesma transação, depois de gravar o agendamento e os serviços. Se lançar erro, nada é criado
+   * (a ficha de anamnese do agendamento público usa isso).
+   */
+  afterCreate?: (tx: Db, ctx: { bookingId: string; customerId: string; customerCreated: boolean }) => Promise<void>;
 };
 
 export type CreateBookingResult = { bookingId: string; manageToken: string; depositId: string | null };
@@ -211,6 +216,10 @@ export async function createBooking(
           position,
         })),
       );
+
+      if (input.afterCreate) {
+        await input.afterCreate(tx, { bookingId: booking.id, customerId: customer.id, customerCreated: customer.created });
+      }
 
       if (depositCents > 0 && input.deposit) {
         // Sem aviso agora: o "novo agendamento" (push e WhatsApp) sai quando o sinal for pago.
