@@ -7,6 +7,11 @@
 **Meta:** publicar o **Eneven Agenda** na Google Play como app Android que abre o painel em tela cheia, sem barra do
 navegador, com notificação de novo agendamento, sem cobrança dentro do app e sem ser recusado na revisão do Google.
 
+**Dois arquivos, o mesmo app:** cada build gera um **`.aab`** (formato exigido para enviar à Google Play) e um
+**`.apk`** (instala direto no celular). Enquanto a Play não aprova (conta, teste fechado de 14 dias, revisão: 3 a 5
+semanas), o `.apk` é distribuído **pelo Google Drive só para pessoas de confiança** (Trilha APK, abaixo). Quando a Play
+aprovar, essas pessoas passam para a versão da loja.
+
 **Arquitetura (não muda):** Trusted Web Activity (TWA) gerada pelo Bubblewrap. O app é só um "lançador" que abre
 `https://agenda.eneven.com.br/painel?origem=app` no Chrome do aparelho, em tela cheia. Mesmo servidor, mesmo banco, mesmo
 login. **Uma atualização do site vale na hora para o app**, sem enviar versão nova para a Play. Só se gera um `.aab` novo
@@ -91,6 +96,21 @@ no Easypanel (`assetlinks.json` responde 404), ficha da loja, teste em aparelho 
   de atendimento estético, não monitora saúde nem é dispositivo médico), mas a segurança de dados **declara "Informações
   de saúde"** por causa da anamnese.
 
+- **D9. Assinatura do APK do Drive e passagem para a Play.** O Android só atualiza um app por cima de outro se os dois
+  forem assinados pela mesma chave. O `.apk` do workflow é assinado pela **chave de upload**; o app baixado da Play é
+  assinado pela **chave de assinatura da Play**. Então:
+  (a) **Chaves diferentes (padrão da Play).** Quem instalou o APK do Drive precisa **desinstalar e instalar pela Play**
+  quando ela sair. Não perde nada: login, agenda e dados ficam no servidor e no Chrome; só precisa tocar de novo em
+  "Ativar notificações". Simples e seguro.
+  (b) Mesma chave nos dois: no primeiro envio à Play, escolher "usar minha própria chave de assinatura" (ferramenta PEPK)
+  e enviar a chave de upload como chave do app. A versão da Play atualiza por cima do APK sem desinstalar, mas a chave
+  que assina o app para sempre passa a ficar também no GitHub, e o Google deixa de poder redefinir a chave de upload do
+  mesmo jeito.
+  **Recomendação: (a)**, porque serão poucas pessoas e a troca leva um minuto.
+- **D10. Cobrança no APK do Drive.** O APK é o mesmo app e esconde a cobrança como a versão da Play. Mostrar a cobrança
+  só no APK exigiria um segundo endereço de abertura e dois builds diferentes. **Recomendação: manter igual**; quem
+  precisa pagar recebe o link por e-mail, que abre no navegador.
+
 ---
 
 ## 2. Restrições globais
@@ -101,6 +121,9 @@ no Easypanel (`assetlinks.json` responde 404), ficha da loja, teste em aparelho 
 - **Nunca no Git:** `*.keystore`, `*.jks`, senhas, `keystore.properties`, `.aab`, `.apk` (já no `android/twa/.gitignore`).
   No GitHub Actions a chave entra só por *secrets*; o workflow nunca imprime nem publica a chave como artefato.
 - **Pacote `br.com.eneven.agenda` é permanente** depois do primeiro envio à Play. Não trocar.
+- **APK só por link restrito do Google Drive**, compartilhado por e-mail com pessoas escolhidas. Nunca link público,
+  nunca em grupo de WhatsApp aberto, nunca em site. Um APK solto na internet pode ser copiado, alterado e reenviado
+  como se fosse da Eneven.
 - **`appVersionCode` sempre sobe** a cada `.aab` enviado (1, 2, 3…). A Play recusa código repetido ou menor.
 - Textos em português do Brasil; área de toque mínima de 44 px; claro e escuro.
 - Nada de push, merge, deploy ou envio à Play sem o OK do Ricardo. Antes de deploy, conferir memória livre da VPS (o build
@@ -265,7 +288,9 @@ qualquer outro e-mail com link para a assinatura (`grep -rn "configuracoes/assin
      (`$ANDROID_HOME/build-tools/*/aapt2 dump permissions app-release-signed.apk`) só podem ser `INTERNET`,
      `POST_NOTIFICATIONS` e as que o Bubblewrap põe para a delegação; `pathPrefix="/painel"` no `AndroidManifest.xml`
      gerado; imprimir o SHA-256 do certificado do APK (`apksigner verify --print-certs`), que é público.
-  8. Publicar como artefato (retenção 7 dias) só `app-release-bundle.aab` e `app-release-signed.apk`.
+  8. Renomear e publicar como artefato (retenção 7 dias) só os dois arquivos, com a versão no nome:
+     `eneven-agenda-<version_name>-play.aab` e `eneven-agenda-<version_name>.apk`. Gerar também
+     `eneven-agenda-<version_name>.apk.sha256` (resumo do arquivo, para conferir que o arquivo do Drive é o original).
   9. Passo final `always()`: apagar `android.keystore` do disco.
 - [ ] **Passo 3:** se o Bubblewrap pedir interação mesmo assim (acontece em versões novas), plano B: gerar o projeto uma
   vez, versionar `android/twa/app/` **sem** a chave (tirar `app/` do `.gitignore`) e trocar os passos 6 por
@@ -278,6 +303,52 @@ qualquer outro e-mail com link para a assinatura (`grep -rn "configuracoes/assin
 
 **Se D7 = (b), notebook:** instalar JDK 17 (Temurin), Node 24, `npm i -g @bubblewrap/cli@1.28.1`, deixar o Bubblewrap
 baixar o Android SDK na primeira execução (~1 GB), e rodar os mesmos comandos do passo 6 dentro de `android/twa`.
+
+---
+
+## Trilha APK pelo Google Drive (Ricardo; paralela à Play)
+
+Serve para você e para pessoas de confiança usarem o app **já**, enquanto a Play não aprova. Precisa da Fase A em
+produção, do workflow da Fase B, da chave (C2 a C4) e da verificação de desenvolvedor (G1). **Não precisa** do app criado
+na Play.
+
+- [ ] **G1. Verificação de desenvolvedor do Android (obrigatória para APK fora da loja).** Desde 30/09/2026, no Brasil, o
+  Android certificado só instala APK de desenvolvedor verificado na Google, com o **nome do pacote registrado**. Fazer
+  pela mesma conta da C1 (o cadastro na Play já verifica a identidade) e registrar `br.com.eneven.agenda` com o SHA-256
+  da **chave de upload** (é ela que assina o APK). **Conferir na hora a tela e as regras atuais**: elas mudaram em 2026
+  e o plano não presume o caminho exato. Sem isso, o celular pode recusar a instalação.
+- [ ] **G2. Variáveis no Easypanel só com a chave de upload, por enquanto:**
+  `ANDROID_APP_PACKAGE=br.com.eneven.agenda` e `ANDROID_APP_SHA256_FINGERPRINTS=<SHA-256 da chave de upload>`.
+  Reimplantar e conferir o `assetlinks.json` (as três conferências de D3, menos a do Play Console). Sem isso o APK abre
+  com a barra do navegador. Quando a Play gerar a chave dela (D2), **acrescentar** a da Play depois de uma vírgula, sem
+  tirar a de upload (o APK do Drive continua funcionando enquanto alguém usar).
+- [ ] **G3. Gerar** pelo workflow (`version_code` 1, `version_name` 1.0.0) e baixar o artefato.
+- [ ] **G4. Testar primeiro no seu celular** (Fase E, itens E2 a E16, com o APK em vez do Teste interno). Só distribuir
+  se E2 (tela cheia), E4 (login), E5 (cobrança escondida) e E6 (notificações) passarem.
+- [ ] **G5. Google Drive:** pasta "Eneven Agenda - App Android (restrito)" na conta da Eneven. Subir o `.apk` e o
+  `.sha256`. Compartilhar **por pessoa** (e-mail), como Leitor, com "Qualquer pessoa com o link" **desligado**. A opção
+  de leitores poderem baixar precisa ficar **ligada** (sem download não instala). Anotar numa planilha quem
+  recebeu, aparelho e data: é a lista para avisar das atualizações e da passagem para a Play.
+- [ ] **G6. Mensagem para quem vai instalar** (pronta para enviar):
+  > Oi! Segue o app Android da Eneven Agenda, versão de teste antes de sair na Play Store.
+  > 1. Abra o link no celular e toque em **Baixar**.
+  > 2. Abra o arquivo baixado (pela notificação ou pelo app Arquivos).
+  > 3. Se aparecer "Por segurança, seu telefone não tem permissão para instalar apps desta fonte", toque em
+  >    **Configurações**, ligue **Permitir desta fonte** e volte.
+  > 4. Se o Play Protect avisar que o app é desconhecido, toque em **Mais detalhes > Instalar mesmo assim**.
+  > 5. Abra o app, entre com o mesmo e-mail e senha do site e toque em **Ativar notificações**.
+  > Precisa de Android 7 ou mais novo e do Chrome atualizado. Depois de instalar, pode desligar de novo o "Permitir desta
+  > fonte". Quando o app sair na Play Store eu te aviso para trocar.
+- [ ] **G7. Atualizações do APK:** quase nunca são necessárias, porque o app abre o site e as melhorias chegam sozinhas.
+  Quando houver APK novo (ícone, nome, exigência do Android), gerar com `version_code` maior, **substituir o arquivo na
+  mesma pasta** (mesmo link) e avisar a lista. O APK novo instala por cima do antigo (mesma chave), sem perder nada.
+- [ ] **G8. Passagem para a Play** (D9-a), quando a versão de produção ou o teste fechado estiver disponível:
+  avisar cada pessoa da lista para **desinstalar o APK e instalar pela Play** (link da loja ou do teste fechado). Sem
+  desinstalar, a Play mostra "app não instalado"/conflito de assinatura. Aproveitar: essas pessoas podem ser os
+  **testadores do teste fechado** (F1), se entrarem pelo link de aceite da Play. Depois que todos passarem, tirar o APK
+  do Drive (G9).
+- [ ] **G9. Encerrar a trilha:** apagar o arquivo do Drive, mas **manter** o SHA-256 da chave de upload na variável
+  `ANDROID_APP_SHA256_FINGERPRINTS` (é o que faz os APKs de teste futuros abrirem em tela cheia).
 
 ---
 
@@ -312,7 +383,8 @@ baixar o Android SDK na primeira execução (~1 GB), e rodar os mesmos comandos 
   `.aab` em **Teste interno** (sai em minutos, sem revisão longa). Depois, em *Teste e lançamento > Configuração > Integridade
   do app > Assinatura de apps*, copiar o **SHA-256 do certificado da chave de assinatura do app** (é diferente do da chave
   de upload).
-- [ ] **D3. Variáveis no Easypanel** (serviço `agenda-web`):
+- [ ] **D3. Variáveis no Easypanel** (serviço `agenda-web`; se a Trilha APK já criou as variáveis em G2, só **acrescentar**
+  a impressão digital da Play depois de uma vírgula):
   `ANDROID_APP_PACKAGE=br.com.eneven.agenda` e
   `ANDROID_APP_SHA256_FINGERPRINTS=<SHA-256 da chave de assinatura da Play>,<SHA-256 da chave de upload>`
   (as duas: a da Play vale para o app baixado da loja; a de upload, para o `.apk` de teste do workflow). Formato
@@ -389,13 +461,17 @@ baixar o Android SDK na primeira execução (~1 GB), e rodar os mesmos comandos 
 
 ---
 
-## Fase E: Teste no aparelho (Ricardo, com o `.apk` do workflow e depois pelo Teste interno)
+## Fase E: Teste no aparelho (Ricardo; primeiro com o `.apk` do Drive, depois de novo pelo Teste interno da Play)
+
+A lista vale duas vezes: com o APK (assinado pela chave de upload, Trilha G4) e com o app baixado pelo Teste interno
+(assinado pela chave da Play). As duas assinaturas precisam estar no `assetlinks.json` para passar no E2.
 
 Usar **dois aparelhos se possível**: um Android 13 ou mais novo com Chrome padrão, e um Samsung (que pode ter o Samsung
 Internet como navegador padrão). Marcar cada item; o que falhar volta para a Fase A.
 
-- [ ] **E1. Instalação pelo Teste interno** (link de aceite do Console). O app baixado da Play é assinado pela chave da
-  Play: é o teste que vale para o `assetlinks`.
+- [ ] **E1. Instalação.** APK: seguir a mensagem de G6 num celular que nunca teve o app. Play: link de aceite do Teste
+  interno, **depois de desinstalar o APK** (D9-a). Conferir que o aviso de conflito aparece se tentar sem desinstalar
+  (para saber descrever aos usuários).
 - [ ] **E2. Tela cheia:** abre sem barra de endereço. Se aparecer a barra, ver a Seção 10 (diagnóstico).
 - [ ] **E3. Splash e ícone:** ícone correto no lançador (sem corte), nome "Eneven Agenda" inteiro, splash com fundo branco
   e transição suave; tema escuro do Android também.
@@ -479,6 +555,9 @@ Internet como navegador padrão). Marcar cada item; o que falhar volta para a Fa
 | Play recusa por "pagamentos" | Texto ou botão que leva a pagar fora | Procurar no app (modo `?origem=app`) qualquer menção a preço, plano, site de pagamento; Tarefa A6. |
 | Play recusa por "acesso ao app" | Conta de revisão sem acesso, teste expirado | Fase D, D4. |
 | Play recusa por "exclusão de conta" | URL fora do ar ou sem instruções | `/excluir-conta` 200 e com o passo a passo. |
+| "App não instalado" ao instalar pela Play | O APK do Drive (chave de upload) ainda está no celular | Desinstalar o APK e instalar pela Play (D9-a). Nada se perde. |
+| Celular recusa instalar o APK | Fonte desconhecida bloqueada, Play Protect, desenvolvedor ou pacote não verificado | Mensagem de G6 (passos 3 e 4); conferir G1; Android abaixo de 7 não instala (minSdk 24). |
+| APK abre com barra, mas o da Play não (ou o contrário) | Só uma das duas impressões digitais no `assetlinks.json` | Deixar as duas na variável, separadas por vírgula. |
 | `version code` recusado | Número repetido | Subir `version_code` no workflow. |
 
 ## 11. O que ainda não está confirmado (conferir na hora, não presumir)
@@ -489,6 +568,7 @@ Internet como navegador padrão). Marcar cada item; o que falhar volta para a Fa
 - Se o Bubblewrap 1.28.1 roda `update`/`build` sem nenhuma pergunta no GitHub Actions (plano B na Tarefa B1).
 - Se o Chrome entrega ao app o redirecionamento `/assinatura → /painel/...` (teste E11; plano B na Tarefa A4).
 - Comportamento do Samsung Internet como navegador padrão (teste E15).
+- Caminho exato e prazos da verificação de desenvolvedor para APK fora da loja no Brasil (G1).
 - Classificação final do IARC e aceitação das respostas de saúde/finanças (D8) pela revisão.
 
 ## 12. Ordem resumida e quem faz
@@ -496,7 +576,9 @@ Internet como navegador padrão). Marcar cada item; o que falhar volta para a Fa
 1. Ricardo decide D1–D8 (este documento).
 2. Claude: Fase A (A1–A7), PR, CI verde. Ricardo aprova merge e deploy. Conferir ícone e `/assinatura` em produção.
 3. Claude: Fase B (workflow). Em paralelo, Ricardo: C1 (conta; pode levar dias), C2, C3.
-4. Ricardo: C4 (secrets) → roda o workflow → baixa o `.aab`.
-5. Ricardo: D1, D2 (Teste interno) → D3 (variáveis + reimplantar + 3 conferências) → D4–D7.
-6. Ricardo: Fase E no aparelho. Falhas voltam para a Fase A (nova versão com `version_code` maior).
-7. F1 (14 dias) → F2 (~7 dias) → F3 → F4.
+4. Ricardo: C4 (secrets) → roda o workflow → baixa o `.aab` e o `.apk`.
+5. **Trilha APK (rápida):** G1 (verificação) → G2 (variáveis com a chave de upload) → G4 (teste no seu celular) →
+   G5–G6 (Drive para as pessoas de confiança). A partir daqui o app já está em uso.
+6. **Trilha Play (lenta, em paralelo):** D1, D2 (Teste interno) → D3 (acrescentar a impressão digital da Play) → D4–D7.
+7. Ricardo: Fase E de novo com o app da Play. Falhas voltam para a Fase A (nova versão com `version_code` maior).
+8. F1 (14 dias; as pessoas do APK podem ser testadores) → F2 (~7 dias) → F3 → G8 (passagem do APK para a Play) → F4 → G9.
