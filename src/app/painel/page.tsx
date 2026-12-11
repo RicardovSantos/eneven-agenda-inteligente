@@ -34,6 +34,8 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   const date = dateParam && isRealDate(dateParam) ? dateParam : today;
   const viewParam = first(params.view);
   const view = viewParam === "dia" ? "dia" : viewParam === "semana" ? "semana" : "mes";
+  // `/painel?novo=1` é o atalho "Novo agendamento" do ícone do app (manifesto do PWA e do app Android).
+  const openNewOnLoad = first(params.novo) === "1";
 
   // Profissional (`staff`) só enxerga a própria agenda; os demais podem filtrar.
   const allPros = (await listPanelProfessionals(db, session.tenantId)).map((p) => ({
@@ -114,6 +116,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
       publicUrl={released ? `https://${PUBLIC_HOST}/${data.tenantSlug}` : null}
       nowMs={now.getTime()}
       readOnly={!isTenantActive({ status: data.tenantStatus, trialEndsAt: data.trialEndsAt, pastDueAt: data.pastDueAt }, now)}
+      openNewOnLoad={openNewOnLoad}
       banners={banners}
     />
   );

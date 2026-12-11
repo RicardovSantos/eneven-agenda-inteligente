@@ -129,7 +129,7 @@ export default async function AssinaturaPage() {
     {/* App Android: a política de pagamentos da Google Play não deixa mostrar planos, preços nem cobrança aqui. */}
     <section {...ONLY_IN_APP} aria-labelledby="plano-no-app" className={card}>
       <h2 id="plano-no-app" className="text-xl font-semibold">Plano e cobrança</h2>
-      <p className="m-0 text-sm text-ink-muted">Nesta versão do aplicativo não é possível contratar, trocar ou pagar o plano. A contratação e a cobrança são feitas pelo site da Eneven Agenda, fora do aplicativo. O seu acesso e a sua agenda continuam funcionando normalmente.</p>
+      <p className="m-0 text-sm text-ink-muted">Nesta versão do aplicativo não é possível ver nem alterar o plano. O seu acesso e a sua agenda continuam funcionando normalmente.</p>
     </section>
 
     <div {...HIDE_IN_APP} className="flex flex-col gap-6">
