@@ -38,9 +38,14 @@ leitura do código atual (`src/lib/twa.ts`, `src/lib/assetlinks.ts`, `src/lib/pw
   final `android/integracao` → `main`**, e só então acontece o deploy, com OK do Ricardo e memória da VPS conferida.
 - Enquanto isso, `android/integracao` deve ser atualizada com a `main` (merge da `main` nela) para não divergir, e o
   Easypanel **não** deve apontar para ela.
-- **Atenção antes do PR final:** a `main` já contém o Plano 11 (anamnese por serviço, com a migração `0047`), mas o
-  Easypanel mostra o último deploy no commit `904e28e` (Plano 10A). Confirmar se o Plano 11 já foi para produção; se
-  não foi, o deploy do app levará o Plano 11 junto (migração roda sozinha no início do container).
+- **Atenção antes do PR final (conferido em 11/12/2026 no Easypanel, só leitura):** a `main` tem o Plano 11 (anamnese por
+  serviço, migração `0047`), mas **ele não está em produção**. O deploy de 08/12 19:22 (merge do PR #52) terminou como
+  `killed` **no meio do `next build`**, sem erro de código (o log para em "Creating an optimized production build"). O
+  site segue no commit `904e28e` (Plano 10A). É o mesmo sintoma do build de 05/12 que derrubou a VPS: **falta memória
+  durante o build**. Consequências: (1) o deploy do app levará o Plano 11 junto, com a migração `0047` rodando no início do
+  container; (2) **o build pode ser morto de novo**. Antes do PR final: resolver a memória do build (por exemplo, memória
+  de build maior ou swap, parar serviços pesados só durante o deploy, ou construir a imagem fora da VPS) e fazer
+  backup do banco `agenda-db`. Decisão e execução ficam com o Ricardo.
 
 ---
 
