@@ -75,7 +75,7 @@ no Easypanel (`assetlinks.json` responde 404), ficha da loja, teste em aparelho 
   (a) Site inteiro (como está). (b) **Só `/painel…`** (`fullScopeUrl` = `https://agenda.eneven.com.br/painel`).
   Com (b), o Bubblewrap põe `android:pathPrefix="/painel"` no filtro de links; login, cadastro e páginas públicas dos
   salões abrem no Chrome quando vêm de um link externo; dentro do app, as telas de login continuam em tela cheia (a tela
-  cheia depende do domínio verificado, não do caminho). Os links de cobrança passam a usar `/assinatura` (fora do
+  cheia depende do domínio verificado, não do caminho). Os links de cobrança dos e-mails passam a usar `/ir_assinatura` (fora do
   `/painel`), que abre no Chrome. **Recomendação: (b).**
 - **D3. Nomes.** Título da ficha na Play (máx. 30): **"Eneven Agenda: Agendamentos"** (27). Nome no ícone
   (`launcherName`): **"Eneven Agenda"** (13; alguns lançadores cortam acima de 12, conferir no aparelho; plano B
@@ -136,7 +136,7 @@ no Easypanel (`assetlinks.json` responde 404), ficha da loja, teste em aparelho 
   `src/server/billing/owner-notice.ts`, `src/app/painel/configuracoes/assinatura/page.tsx`,
   `src/components/pwa/install-hint.tsx`, `scripts/pwa/sw.template.js`, o script de marca que gera os ícones
   (`pnpm brand`), `README.md`.
-- Criar: `src/app/assinatura/route.ts` (atalho fora do `/painel`), `public/app-icons/calendar-v1-monochrome.png`
+- Criar: `src/app/ir_assinatura/route.ts` (atalho fora do `/painel`), `src/lib/billing-link.ts`, `public/app-icons/calendar-v1-monochrome.png`
   (gerado), `.github/workflows/android.yml`, `tests/e2e/loja-play-shots.spec.ts` (fora da suíte padrão),
   `tests/billing/return-url.test.ts`, `tests/lib/install-hint-twa.test.ts` (ou caso novo em teste de componente).
 
@@ -144,7 +144,7 @@ no Easypanel (`assetlinks.json` responde 404), ficha da loja, teste em aparelho 
 
 ## Fase A: Código do site (Claude)
 
-### Tarefa A1: Atualizar o `twa-manifest.json`
+### Tarefa A1: Atualizar o `twa-manifest.json`  ✅ feita em 11/12/2026 (README da pasta ainda por reescrever)
 
 **Arquivos:** `android/twa/twa-manifest.json`, `android/twa/README.md`.
 
@@ -165,7 +165,7 @@ no Easypanel (`assetlinks.json` responde 404), ficha da loja, teste em aparelho 
   monocromático, o workflow (Tarefa B1) e apontar para este plano.
 - [ ] **Passo 4: commit** `chore(android): manifesto da TWA com escopo /painel, ícone de notificação e atalhos`.
 
-### Tarefa A2: Ícone monocromático da notificação
+### Tarefa A2: Ícone monocromático da notificação  ✅ feita em 11/12/2026 (gerado por `scripts/pwa/make-monochrome-icon.mjs`)
 
 **Arquivos:** script de marca (o mesmo que gera `public/brand/` a partir de `marca/logo.png`; conferir em `scripts/`),
 `public/app-icons/calendar-v1-monochrome.png`, `scripts/pwa/sw.template.js`.
@@ -182,35 +182,39 @@ no Easypanel (`assetlinks.json` responde 404), ficha da loja, teste em aparelho 
   URL). Anotar na descrição do PR.
 - [ ] **Passo 5: commit** `feat(pwa): ícone monocromático para notificações`.
 
-### Tarefa A3: Atalho `/assinatura` fora do escopo do app
+### Tarefa A3: Atalho `/ir_assinatura` fora do escopo do app  ✅ feita em 11/12/2026
 
-**Arquivos:** criar `src/app/assinatura/route.ts`; teste `tests/billing/return-url.test.ts` (ou o arquivo de rota
-equivalente nos testes atuais).
+**Decisão de rumo:** o endereço é `/ir_assinatura` (com sublinhado), não `/assinatura`. Qualquer rota nova no topo
+disputa com `/[slug]` (página pública do salão); um salão que já se chame "assinatura" perderia a página. O link público
+de salão só aceita `a-z`, `0-9` e hífen, então um endereço com sublinhado **nunca** colide, hoje ou depois.
 
-- [ ] **Passo 1: teste que falha:** `GET /assinatura` responde 307 para `/painel/configuracoes/assinatura`, preservando
-  só parâmetros conhecidos do retorno do checkout (lista explícita: os que `assinatura/page.tsx` lê hoje; conferir no
-  código), descartando o resto (nada de redirecionamento aberto).
-- [ ] **Passo 2:** implementar a rota (ler o guia de Route Handlers em `node_modules/next/dist/docs/`). Sem sessão, a
-  própria `/painel/...` já leva ao login e volta; conferir que o `next` do login preserva o destino.
-- [ ] **Passo 3: commit** `feat(billing): atalho /assinatura para links de cobrança fora do app`.
+**Arquivos:** `src/app/ir_assinatura/route.ts`, `src/lib/billing-link.ts`; testes `tests/billing/billing-link.test.ts`
+e E2E em `tests/e2e/app-android.spec.ts`.
 
-### Tarefa A4: Links de cobrança e volta do checkout usam `/assinatura`
+- [x] `GET /ir_assinatura` responde **307** com `Location: /painel/configuracoes/assinatura` (relativo, para o host
+  interno do container nunca vazar atrás do proxy), `Cache-Control: no-store`, e **não repassa nenhum parâmetro** do
+  pedido (sem redirecionamento aberto). Sem sessão, o painel leva ao login (o login hoje não guarda o destino; já era
+  assim com o link antigo, não é regressão).
+- [x] Testes: status, cabeçalhos, destino fixo, endereço fora de `/painel`, impossibilidade de colidir com slug de salão,
+  e E2E: a página pública de um salão continua abrindo.
 
-**Arquivos:** `src/server/billing/mode.ts` (`backUrlFrom`), `src/server/billing/owner-notice.ts` (link dos e-mails),
-qualquer outro e-mail com link para a assinatura (`grep -rn "configuracoes/assinatura" src/server`).
+### Tarefa A4: Links dos e-mails usam `/ir_assinatura`  ✅ feita em 11/12/2026
 
-- [ ] **Passo 1: teste que falha:** `billingReturnUrl({ APP_URL: "https://agenda.eneven.com.br" })` devolve
-  `https://agenda.eneven.com.br/assinatura`; o link dos e-mails ao dono também. Ajustar os testes existentes que fixam o
-  caminho antigo **com justificativa** no commit (mudança de comportamento de propósito).
-- [ ] **Passo 2:** implementar. Assinaturas já criadas no Mercado Pago guardam o `back_url` antigo: continuam funcionando
-  (a página antiga não muda), só não fogem do app. Não precisa migrar nada.
-- [ ] **Passo 3:** **teste no aparelho obrigatório (Fase E, item E11):** com o app instalado, tocar no link do e-mail e
-  concluir um pagamento de teste: a volta tem que abrir no Chrome, não no app. Se o Chrome repassar o redirecionamento
-  `/assinatura → /painel/...` ao app, o plano B é servir a página de assinatura também em `/assinatura` (sem
-  redirecionar), reaproveitando o mesmo componente.
-- [ ] **Passo 4: commit** `fix(billing): links de cobrança abrem no navegador mesmo com o app Android instalado`.
+**Decisão de rumo (cuidado com produção):** **só o link dos e-mails mudou.** O endereço de retorno do checkout
+(`billingReturnUrl`, `back_url` do Mercado Pago, `success_url` do Stripe com `?stripe=ok`, `StripeCheckout`) **não foi
+tocado**: é código de cobrança real, e a volta já abre no navegador porque o clique acontece dentro do Chrome (o Android
+só entrega ao app links vindos de outro aplicativo). O caso restante (app do Mercado Pago devolvendo o usuário) cai no app
+depois de o pagamento já ter sido feito: sem perda.
 
-### Tarefa A5: Faixa "Instalar app" nunca aparece dentro do app
+- [x] `src/server/billing/owner-notice.ts`: os cinco avisos (fim do teste, renovação, atraso, desconto, aviso geral)
+  levam por `${APP_URL}/ir_assinatura`.
+- [x] Teste existente ajustado **de propósito** (`tests/billing/trial-notices.test.ts`: o link esperado mudou) e teste
+  novo que percorre os cinco avisos conferindo texto e HTML (e que o caminho antigo não aparece).
+- [ ] **Teste no aparelho (E11):** com o app instalado, tocar no link do e-mail: tem que abrir no Chrome com a cobrança
+  visível. Se o Android entregar ao app, plano B: servir a página de assinatura também em `/ir_assinatura` (sem
+  redirecionar), reaproveitando o componente.
+
+### Tarefa A5: Faixa "Instalar app" nunca aparece dentro do app  ✅ feita em 11/12/2026
 
 **Arquivos:** `src/components/pwa/install-hint.tsx`.
 
@@ -221,7 +225,7 @@ qualquer outro e-mail com link para a assinatura (`grep -rn "configuracoes/assin
   `HIDE_IN_APP`.
 - [ ] **Passo 3: commit** `fix(pwa): não oferecer instalar o PWA dentro do app Android`.
 
-### Tarefa A6: Texto neutro do aviso de cobrança (D4)
+### Tarefa A6: Texto neutro do aviso de cobrança (D4)  ✅ feita em 11/12/2026
 
 **Arquivos:** `src/app/painel/configuracoes/assinatura/page.tsx`; teste que procura o texto (se existir).
 
@@ -233,7 +237,7 @@ qualquer outro e-mail com link para a assinatura (`grep -rn "configuracoes/assin
   no app fora de `[data-ocultar-no-app]`: conferir com o E2E da Tarefa A7.
 - [ ] **Passo 3: commit** `fix(app): aviso de plano neutro dentro do app Android`.
 
-### Tarefa A7: E2E "modo app" e capturas para a loja
+### Tarefa A7: E2E "modo app" e capturas para a loja  ✅ feita em 11/12/2026 (13 testes E2E; 8 capturas 1080×1920)
 
 **Arquivos:** caso novo em `tests/e2e/` (suíte padrão) e `tests/e2e/loja-play-shots.spec.ts` (só com
 `playwright.capturas.config.ts`).
@@ -249,7 +253,12 @@ qualquer outro e-mail com link para a assinatura (`grep -rn "configuracoes/assin
   configurações de notificações, visão geral. Saída em `SHOTS_DIR/loja-play/`. Sem barra de status falsa.
 - [ ] **Passo 3: commit** `test(app): modo app Android no E2E e capturas para a ficha da Play`.
 
-### Tarefa A8: Botão Voltar do Android (verificar e corrigir só se precisar)
+### Tarefa A8: Atalho "Novo agendamento" e botão Voltar do Android
+
+- [x] **Achado de QA:** o atalho "Novo agendamento" do ícone (`/painel?novo=1`, que já existia no manifesto do PWA) **não
+  fazia nada**: a agenda ignorava o parâmetro. Corrigido em 11/12/2026: `src/app/painel/page.tsx` lê `novo=1` e
+  `AgendaScreen` abre o diálogo (`openNewOnLoad`), **nunca em somente leitura**. Vale para o PWA e para o app.
+- [ ] Botão Voltar do Android (verificar e corrigir só se precisar):
 
 - [ ] **Passo 1:** listar diálogos e folhas do painel (novo agendamento, detalhes do agendamento, filtros). Na TWA, o
   Voltar do Android volta o histórico do navegador; se o diálogo não muda a URL, Voltar **sai da tela** em vez de fechar o
@@ -262,14 +271,37 @@ qualquer outro e-mail com link para a assinatura (`grep -rn "configuracoes/assin
 - [ ] `pnpm lint && pnpm typecheck && pnpm test && pnpm test:e2e` passando.
 - [ ] PR com as tarefas A1–A7, descrição dizendo "o ícone monocromático precisa estar em produção antes do build".
 - [ ] Depois do merge e do deploy (com OK do Ricardo): abrir
-  `https://agenda.eneven.com.br/app-icons/calendar-v1-monochrome.png` (200) e `https://agenda.eneven.com.br/assinatura`
+  `https://agenda.eneven.com.br/app-icons/calendar-v1-monochrome.png` (200) e `https://agenda.eneven.com.br/ir_assinatura`
   (redireciona).
+
+### Registro de QA da Fase A (11/12/2026)
+
+| Camada | O que cobre | Onde |
+|---|---|---|
+| Unitário | `twa-manifest.json`: pacote, nomes ≤ limite da Play, escopo `/painel`, minSdk 24, `customtabs`, sem segredos, ícones existem, atalhos com `origem=app`, `.gitignore` bloqueia chave/aab/apk, cores iguais às do PWA | `tests/android/twa-manifest.test.ts` |
+| Unitário | Ícone monocromático: PNG 512×512, só branco opaco/transparente, margem, cobertura; `badge` no service worker | `tests/android/icons.test.ts` |
+| Unitário | Link `/ir_assinatura`: fora de `/painel`, impossível de colidir com slug de salão, 307 relativo, sem repassar parâmetros; os 5 e-mails ao dono usam o link novo | `tests/billing/billing-link.test.ts` |
+| Unitário | `isInsideAndroidApp` | `tests/lib/twa-inside.test.ts` |
+| E2E (Chromium) | Dentro do app: sem `R$`, `/mês`, Pix, boleto, cartão nem botão de assinar, só o aviso neutro; navegador comum igual a antes; modo app vale na aba e **não vaza** para outra; conta em atraso sem link de cobrança no app; faixa de instalar some no app; `/ir_assinatura`; página pública do salão continua abrindo; atalhos `?novo=1` e `?view=dia` | `tests/e2e/app-android.spec.ts` (13 testes) |
+| Mutação | Teste da faixa de instalar **falha** sem a correção e passa com ela (conferido) | — |
+| Capturas | 8 telas 1080×1920 em modo app, dados fictícios | `tests/e2e/loja-play-shots.spec.ts` (só com `SHOTS_DIR`) |
+
+**Riscos que só o aparelho resolve (já nas Fases E/G):**
+- **Escopo `/painel` e telas de login.** Com `fullScopeUrl` em `/painel`, o login (`/entrar`) fica fora do caminho do
+  app. O Chrome valida a TWA pela **origem** (Digital Asset Links), então a tela cheia deveria continuar; mas se o login
+  aparecer com a barra do navegador, voltar `fullScopeUrl` para `https://agenda.eneven.com.br/` e aceitar que o link do
+  e-mail passe pelo app (ou tratar só esse caso). Conferir em **E2** e **E4**.
+- **Menu Configurações no app** ainda lista "Plano e faturas — Seu plano, pagamento e faturas" e abre uma tela só com o
+  aviso neutro. Não há preço nem botão de pagar, mas a descrição do item cita "pagamento". Se a revisão da Play
+  reclamar, esconder o item no app (`HIDE_IN_APP`) numa versão seguinte (não exige novo `.aab`).
+- O login não guarda o destino (`/entrar` sem `next`): quem clica no e-mail sem sessão cai no painel, não na assinatura.
+  Já era assim; melhoria opcional futura.
 
 ---
 
 ## Fase B: Projeto Android e build (Claude prepara, Ricardo põe as senhas)
 
-### Tarefa B1: Workflow `android.yml` no GitHub Actions (D7-a)
+### Tarefa B1: Workflow `android.yml` no GitHub Actions (D7-a)  ✅ escrito em 11/12/2026, **ainda não executado** (precisa dos segredos da Fase C)
 
 **Arquivos:** `.github/workflows/android.yml`.
 
@@ -295,7 +327,15 @@ qualquer outro e-mail com link para a assinatura (`grep -rn "configuracoes/assin
 - [ ] **Passo 3:** se o Bubblewrap pedir interação mesmo assim (acontece em versões novas), plano B: gerar o projeto uma
   vez, versionar `android/twa/app/` **sem** a chave (tirar `app/` do `.gitignore`) e trocar os passos 6 por
   `./gradlew bundleRelease assembleRelease` com assinatura por variáveis de ambiente.
-- [ ] **Passo 4: commit** `ci(android): gerar o app Android (aab e apk) sob demanda`.
+- [x] **Passo 4:** escrito em `.github/workflows/android.yml` (YAML e cada bloco de shell validados por sintaxe; nunca
+  executado de verdade). Diferenças em relação ao rascunho acima, conferidas no código do Bubblewrap 1.28.1: o `build`
+  recusa-se a rodar sem perguntas se o `twa-manifest.json` mudou depois do `update` (por isso a versão é aplicada com
+  `jq` **antes** do `update`); as senhas vão por `BUBBLEWRAP_KEYSTORE_PASSWORD`/`BUBBLEWRAP_KEY_PASSWORD` e são repassadas
+  por linha de comando, então **não podem ter aspas, `$`, crase nem barra invertida**; o workflow confere os ícones no ar
+  (200), `targetSdk 36`, `pathPrefix="/painel"`, `POST_NOTIFICATIONS`, pacote e versão do APK pelo `aapt2` e **falha** se
+  houver permissão sensível (câmera, localização, contatos, SMS, armazenamento, AD_ID...). A impressão digital que ele
+  imprime no resumo já vem no formato `AA:BB:...` da variável do servidor.
+- [ ] **Primeira execução real (com o Ricardo):** o plano B do Passo 3 continua valendo se o Bubblewrap perguntar algo.
 
 **Secrets que o Ricardo cria no GitHub (Settings > Secrets and variables > Actions), nunca no chat:**
 `ANDROID_UPLOAD_KEYSTORE_BASE64` (o arquivo da chave em base64: `base64 -w0 android.keystore`, no Windows
@@ -566,7 +606,7 @@ Internet como navegador padrão). Marcar cada item; o que falhar volta para a Fa
 - Valor da taxa (US$ 25) e regras de verificação de identidade e de aparelho (conferir na tela de cadastro).
 - Data do próximo nível de API exigido (provável 31/08/2027).
 - Se o Bubblewrap 1.28.1 roda `update`/`build` sem nenhuma pergunta no GitHub Actions (plano B na Tarefa B1).
-- Se o Chrome entrega ao app o redirecionamento `/assinatura → /painel/...` (teste E11; plano B na Tarefa A4).
+- Se o Chrome entrega ao app o redirecionamento `/ir_assinatura → /painel/...` (teste E11; plano B na Tarefa A4).
 - Comportamento do Samsung Internet como navegador padrão (teste E15).
 - Caminho exato e prazos da verificação de desenvolvedor para APK fora da loja no Brasil (G1).
 - Classificação final do IARC e aceitação das respostas de saúde/finanças (D8) pela revisão.
@@ -574,7 +614,7 @@ Internet como navegador padrão). Marcar cada item; o que falhar volta para a Fa
 ## 12. Ordem resumida e quem faz
 
 1. Ricardo decide D1–D8 (este documento).
-2. Claude: Fase A (A1–A7), PR, CI verde. Ricardo aprova merge e deploy. Conferir ícone e `/assinatura` em produção.
+2. Claude: Fase A (A1–A7), PR, CI verde. Ricardo aprova merge e deploy. Conferir ícone e `/ir_assinatura` em produção.
 3. Claude: Fase B (workflow). Em paralelo, Ricardo: C1 (conta; pode levar dias), C2, C3.
 4. Ricardo: C4 (secrets) → roda o workflow → baixa o `.aab` e o `.apk`.
 5. **Trilha APK (rápida):** G1 (verificação) → G2 (variáveis com a chave de upload) → G4 (teste no seu celular) →
