@@ -2,6 +2,7 @@
 
 import { X } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { HIDE_IN_APP, isInsideAndroidApp } from "@/lib/twa";
 
 const DISMISSED_KEY = "eneven:install-hint-dismissed";
 
@@ -45,7 +46,8 @@ const noopSubscribe = () => () => {};
 
 /** Pode oferecer a instalação neste aparelho? (nunca no servidor: o HTML inicial não tem a faixa). */
 function canOfferInstall(): boolean {
-  return !wasDismissed() && !isStandalone();
+  // Dentro do app Android da Play (TWA) nunca oferece instalar o PWA por cima do app.
+  return !wasDismissed() && !isStandalone() && !isInsideAndroidApp();
 }
 
 /**
@@ -98,6 +100,7 @@ export function InstallHint() {
     <div
       role="region"
       aria-label="Instalar o aplicativo"
+      {...HIDE_IN_APP}
       className="fixed inset-x-3 bottom-[calc(4.25rem+env(safe-area-inset-bottom)+0.5rem)] z-10 flex items-center gap-2 rounded-panel border border-line bg-surface py-2 pl-4 pr-1 shadow-float lg:inset-x-auto lg:bottom-4 lg:right-8 lg:max-w-md"
     >
       <p className="min-w-0 flex-1 text-sm leading-snug text-ink">

@@ -1,3 +1,4 @@
+import { BILLING_LINK_PATH } from "@/lib/billing-link";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { memberships, tenants, users } from "@/db/schema";
 import type { Db } from "@/db/types";
@@ -23,7 +24,7 @@ async function sendToOwners(
     .innerJoin(users, eq(users.id, memberships.userId))
     .where(and(eq(memberships.tenantId, tenantId), eq(memberships.role, "owner"), isNotNull(users.emailVerifiedAt)));
   if (!owners.length) throw new Error("Sem destinatário confirmado.");
-  const message = build({ name: tenant.name, safeName: escapeHtml(tenant.name), link: `${appUrl()}/painel/configuracoes/assinatura`, timezone: tenant.timezone });
+  const message = build({ name: tenant.name, safeName: escapeHtml(tenant.name), link: `${appUrl()}${BILLING_LINK_PATH}`, timezone: tenant.timezone });
   let sent = 0;
   for (const owner of owners) {
     try {

@@ -1,0 +1,175 @@
+name: Android (gerar app)
+
+# Gera o app Android (TWA) da Eneven Agenda: um .aab (envio à Google Play) e um .apk (instalação direta).
+# SÓ MANUAL (Actions > Android > Run workflow). Nunca roda em push nem em pull request: a chave de assinatura
+# vem de segredos do repositório e não pode ficar ao alcance de PR. Passo a passo: docs/superpowers/plans/2026-12-11-plano-12-app-android.md
+#
+# Segredos necessários (Settings > Secrets and variables > Actions):
+#   ANDROID_UPLOAD_KEYSTORE_BASE64   arquivo android.keystore em base64 (base64 -w0 android.keystore)
+#   BUBBLEWRAP_KEYSTORE_PASSWORD     senha do keystore
+#   BUBBLEWRAP_KEY_PASSWORD          senha da chave (pode ser igual à do keystore)
+# As senhas não devem ter aspas, $, crase nem barra invertida: o Bubblewrap as repassa por linha de comando.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: "appVersionCode (número inteiro que SOBE a cada envio à Play; 1, 2, 3...)"
+        required: true
+        type: string
+      version_name:
+        description: "appVersionName (ex.: 1.0.0)"
+        required: true
+        default: "1.0.0"
+        type: string
+
+# O workflow só lê o código: nenhuma permissão de escrita no repositório.
+permissions:
+  contents: read
+
+# Duas execuções ao mesmo tempo disputariam o mesmo arquivo de chave: uma por vez.
+concurrency:
+  group: android-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      BUBBLEWRAP_VERSION: 1.28.1
+      VERSION_CODE: ${{ inputs.version_code }}
+      VERSION_NAME: ${{ inputs.version_name }}
+    defaults:
+      run:
+        working-directory: android/twa
+    steps:
+      - name: Conferir as entradas
+        run: |
+          [[ "$VERSION_CODE" =~ ^[1-9][0-9]{0,8}$ ]] || { echo "::error::version_code precisa ser um inteiro positivo"; exit 1; }
+          [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version_name precisa ser como 1.0.0"; exit 1; }
+
+      - name: Conferir os segredos
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.BUBBLEWRAP_KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.BUBBLEWRAP_KEY_PASSWORD }}
+        run: |
+          for name in KEYSTORE_B64 KEYSTORE_PASS KEY_PASS; do
+            [ -n "${!name}" ] || { echo "::error::segredo ausente ($name). Veja o cabeçalho deste workflow."; exit 1; }
+          done
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Instalar o Bubblewrap (versão fixa)
+        run: npm install -g "@bubblewrap/cli@${BUBBLEWRAP_VERSION}"
+
+      - name: Configurar JDK e Android SDK para o Bubblewrap (sem perguntas)
+        run: |
+          : "${ANDROID_HOME:=${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          [ -d "$ANDROID_HOME" ] || { echo "::error::Android SDK não encontrado em $ANDROID_HOME"; exit 1; }
+          mkdir -p "$HOME/.bubblewrap"
+          printf '{"jdkPath":"%s","androidSdkPath":"%s"}\n' "$JAVA_HOME" "$ANDROID_HOME" > "$HOME/.bubblewrap/config.json"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Restaurar a chave de upload
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+        run: |
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 -d > android.keystore
+          [ -s android.keystore ] || { echo "::error::keystore vazio ou base64 inválido"; exit 1; }
+
+      - name: Aplicar a versão no twa-manifest.json
+        run: |
+          tmp="$(mktemp)"
+          jq --argjson code "$VERSION_CODE" --arg name "$VERSION_NAME" '.appVersionCode = $code | .appVersionName = $name' twa-manifest.json > "$tmp"
+          mv "$tmp" twa-manifest.json
+          jq '{packageId, appVersionCode, appVersionName, fullScopeUrl, minSdkVersion}' twa-manifest.json
+
+      - name: Conferir que os ícones estão no ar (o Bubblewrap baixa pela URL)
+        run: |
+          for url in $(jq -r '[.iconUrl, .maskableIconUrl, .monochromeIconUrl] | .[]' twa-manifest.json); do
+            code="$(curl -s -o /dev/null -w '%{http_code}' "$url")"
+            [ "$code" = "200" ] || { echo "::error::$url respondeu $code (publique o site antes de gerar o app)"; exit 1; }
+          done
+
+      - name: Gerar o projeto Android
+        env:
+          CI: "true"
+        run: bubblewrap update --skipVersionUpgrade --manifest=./twa-manifest.json < /dev/null
+
+      - name: Conferir o projeto gerado
+        run: |
+          grep -q "targetSdkVersion 36" app/build.gradle || { echo "::error::targetSdkVersion não é 36"; exit 1; }
+          grep -q "compileSdkVersion 36" app/build.gradle || { echo "::error::compileSdkVersion não é 36"; exit 1; }
+          grep -q 'android:pathPrefix="/painel"' app/src/main/AndroidManifest.xml || { echo "::error::o app não está limitado a /painel"; exit 1; }
+          grep -q "POST_NOTIFICATIONS" app/src/main/AndroidManifest.xml || { echo "::error::falta POST_NOTIFICATIONS"; exit 1; }
+
+      - name: Compilar e assinar (.aab e .apk)
+        env:
+          BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ secrets.BUBBLEWRAP_KEYSTORE_PASSWORD }}
+          BUBBLEWRAP_KEY_PASSWORD: ${{ secrets.BUBBLEWRAP_KEY_PASSWORD }}
+        run: bubblewrap build --skipPwaValidation --manifest=./twa-manifest.json < /dev/null
+
+      - name: Conferir os arquivos (assinatura, pacote, versão e permissões)
+        run: |
+          set -e
+          test -s app-release-bundle.aab
+          test -s app-release-signed.apk
+          AAPT2="$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)"
+          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+          "$APKSIGNER" verify --print-certs app-release-signed.apk | tee certs.txt
+          badging="$("$AAPT2" dump badging app-release-signed.apk)"
+          echo "$badging" | head -3
+          echo "$badging" | grep -q "package: name='br.com.eneven.agenda' versionCode='${VERSION_CODE}' versionName='${VERSION_NAME}'" \
+            || { echo "::error::pacote ou versão do APK não confere"; exit 1; }
+          echo "$badging" | grep -q "targetSdkVersion:'36'" || { echo "::error::target SDK do APK não é 36"; exit 1; }
+          perms="$("$AAPT2" dump permissions app-release-signed.apk)"
+          echo "Permissões declaradas:"; echo "$perms"
+          # Nada além do necessário: permissões sensíveis exigiriam declarações extras na Play.
+          if echo "$perms" | grep -E "CAMERA|RECORD_AUDIO|LOCATION|CONTACTS|SMS|PHONE_STATE|EXTERNAL_STORAGE|SYSTEM_ALERT_WINDOW|AD_ID|CALL_LOG"; then
+            echo "::error::permissão sensível inesperada no APK"; exit 1
+          fi
+
+      - name: Nomear os arquivos e gerar o resumo SHA-256
+        run: |
+          mkdir -p out
+          cp app-release-bundle.aab "out/eneven-agenda-${VERSION_NAME}-play.aab"
+          cp app-release-signed.apk "out/eneven-agenda-${VERSION_NAME}.apk"
+          (cd out && sha256sum "eneven-agenda-${VERSION_NAME}.apk" > "eneven-agenda-${VERSION_NAME}.apk.sha256")
+          {
+            echo "### App Android ${VERSION_NAME} (versionCode ${VERSION_CODE})"
+            echo
+            echo "Impressão digital SHA-256 do certificado que assinou o APK (pública; vai em \`ANDROID_APP_SHA256_FINGERPRINTS\`):"
+            echo
+            echo '```'
+            keytool -printcert -jarfile app-release-signed.apk | grep -m1 "SHA256:" | sed 's/^ *//'
+            echo '```'
+            echo
+            echo "SHA-256 do arquivo APK:"
+            echo '```'
+            cat "out/eneven-agenda-${VERSION_NAME}.apk.sha256"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eneven-agenda-android-${{ inputs.version_name }}-code${{ inputs.version_code }}
+          path: android/twa/out/*
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Apagar a chave do disco
+        if: always()
+        run: rm -f android.keystore

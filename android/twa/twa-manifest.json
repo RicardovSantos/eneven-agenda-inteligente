@@ -1,7 +1,7 @@
 {
   "packageId": "br.com.eneven.agenda",
   "host": "agenda.eneven.com.br",
-  "name": "Eneven Agendamentos Inteligentes",
+  "name": "Eneven Agenda",
   "launcherName": "Eneven Agenda",
   "display": "standalone",
   "themeColor": "#3E07D2",
@@ -20,21 +20,37 @@
     "path": "./android.keystore",
     "alias": "eneven-agenda"
   },
-  "appVersionName": "1",
+  "appVersionName": "1.0.0",
   "appVersionCode": 1,
-  "shortcuts": [],
+  "shortcuts": [
+    {
+      "name": "Agenda de hoje",
+      "shortName": "Hoje",
+      "url": "https://agenda.eneven.com.br/painel?view=dia&origem=app",
+      "chosenIconUrl": "https://agenda.eneven.com.br/app-icons/calendar-v1-192.png"
+    },
+    {
+      "name": "Novo agendamento",
+      "shortName": "Novo",
+      "url": "https://agenda.eneven.com.br/painel?novo=1&origem=app",
+      "chosenIconUrl": "https://agenda.eneven.com.br/app-icons/calendar-v1-192.png"
+    }
+  ],
   "generatorApp": "bubblewrap-cli",
   "webManifestUrl": "https://agenda.eneven.com.br/manifest.webmanifest",
   "fallbackType": "customtabs",
   "features": {},
-  "alphaDependencies": { "enabled": false },
+  "alphaDependencies": {
+    "enabled": false
+  },
   "enableSiteSettingsShortcut": true,
   "isChromeOSOnly": false,
   "isMetaQuest": false,
-  "fullScopeUrl": "https://agenda.eneven.com.br/",
-  "minSdkVersion": 21,
+  "fullScopeUrl": "https://agenda.eneven.com.br/painel",
+  "minSdkVersion": 24,
   "orientation": "default",
   "fingerprints": [],
   "additionalTrustedOrigins": [],
-  "retainedBundles": []
+  "retainedBundles": [],
+  "monochromeIconUrl": "https://agenda.eneven.com.br/app-icons/calendar-v1-monochrome.png"
 }

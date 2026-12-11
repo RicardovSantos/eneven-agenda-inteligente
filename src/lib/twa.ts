@@ -23,3 +23,8 @@ export const HIDE_IN_APP = { "data-ocultar-no-app": "" } as const;
 
 /** Atributos para mostrar um bloco só dentro do app Android (ex.: o aviso no lugar da cobrança). */
 export const ONLY_IN_APP = { "data-somente-no-app": "" } as const;
+
+/** A página está dentro do app Android? (lê a marca que o script do `<head>` põe no `<html>`; só no navegador). */
+export function isInsideAndroidApp(root: { getAttribute(name: string): string | null } | undefined = typeof document === "undefined" ? undefined : document.documentElement): boolean {
+  return root?.getAttribute("data-app") === "twa";
+}

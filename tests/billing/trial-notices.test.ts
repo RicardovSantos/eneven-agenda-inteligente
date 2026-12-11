@@ -73,7 +73,8 @@ describe("e-mail do fim do teste", () => {
     const message = sent.mail.mock.calls[0][0] as { to: string; subject: string; text: string };
     expect(message.to).toBe("dona@example.com");
     expect(message.subject).toContain("12 de março de 2030");
-    expect(message.text).toContain("https://agenda.exemplo.com/painel/configuracoes/assinatura");
+    // O link passa por /ir_assinatura (fora de /painel) para não abrir dentro do app Android, onde a cobrança é escondida.
+    expect(message.text).toContain("https://agenda.exemplo.com/ir_assinatura");
     sent.mail.mockClear();
     await sendTrialNotice(db, tenant.id, "ended", new Date("2030-03-12T15:00:00Z"));
     expect((sent.mail.mock.calls[0][0] as { subject: string }).subject).toContain("terminou");

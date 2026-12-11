@@ -62,6 +62,8 @@ export type AgendaScreenProps = {
   nowMs: number;
   /** Estabelecimento sem plano ativo: nada de novo agendamento, remarcação ou bloqueio (o servidor também recusa). */
   readOnly?: boolean;
+  /** Abre o diálogo de novo agendamento já na primeira tela (atalho "Novo agendamento" do ícone do app). */
+  openNewOnLoad?: boolean;
   banners?: ReactNode;
 };
 
@@ -87,13 +89,15 @@ export function AgendaScreen({
   publicUrl,
   nowMs,
   readOnly = false,
+  openNewOnLoad = false,
   banners,
 }: AgendaScreenProps) {
   const router = useRouter();
   const toast = useToast();
   const now = useMinuteNow(nowMs);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [newOpen, setNewOpen] = useState(false);
+  // Estabelecimento em somente leitura nunca abre o diálogo, mesmo vindo do atalho.
+  const [newOpen, setNewOpen] = useState(openNewOnLoad && !readOnly);
   const [blockOpen, setBlockOpen] = useState(false);
   const [blockToRemove, setBlockToRemove] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
