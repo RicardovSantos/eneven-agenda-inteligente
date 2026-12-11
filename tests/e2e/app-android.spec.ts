@@ -38,6 +38,18 @@ test.describe("app Android: cobrança escondida", () => {
     await expect(page.getByRole("button", { name: /assinar|assinatura/i }).filter({ visible: true })).toHaveCount(0);
   });
 
+  test("menu de configurações: 'Plano e faturas' some no app e continua no navegador comum", async ({ page, request }) => {
+    const { slug } = await seedTenant(request, { status: "active" });
+    await loginAs(page, request, slug);
+    const linha = page.getByRole("link", { name: /Plano e faturas/ });
+    await open(page, "/painel/configuracoes");
+    await expect(linha).toBeVisible();
+    await open(page, "/painel?origem=app");
+    await open(page, "/painel/configuracoes");
+    await expect(page.locator("html")).toHaveAttribute("data-app", "twa");
+    await expect(linha).toBeHidden();
+  });
+
   test("navegador comum: a cobrança continua igual e o aviso do app não aparece", async ({ page, request }) => {
     const { slug } = await seedTenant(request, { status: "active" });
     await loginAs(page, request, slug);

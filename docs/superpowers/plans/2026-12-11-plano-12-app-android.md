@@ -312,9 +312,8 @@ depois de o pagamento já ter sido feito: sem perda.
   app. O Chrome valida a TWA pela **origem** (Digital Asset Links), então a tela cheia deveria continuar; mas se o login
   aparecer com a barra do navegador, voltar `fullScopeUrl` para `https://agenda.eneven.com.br/` e aceitar que o link do
   e-mail passe pelo app (ou tratar só esse caso). Conferir em **E2** e **E4**.
-- **Menu Configurações no app** ainda lista "Plano e faturas — Seu plano, pagamento e faturas" e abre uma tela só com o
-  aviso neutro. Não há preço nem botão de pagar, mas a descrição do item cita "pagamento". Se a revisão da Play
-  reclamar, esconder o item no app (`HIDE_IN_APP`) numa versão seguinte (não exige novo `.aab`).
+- **Menu Configurações no app**: ✅ o item "Plano e faturas" agora fica escondido no app (`hideInApp` em `SettingsRow`,
+  coberto por teste E2E). A tela em si continua existindo só com o aviso neutro, caso alguém abra o endereço direto.
 - O login não guarda o destino (`/entrar` sem `next`): quem clica no e-mail sem sessão cai no painel, não na assinatura.
   Já era assim; melhoria opcional futura.
 
