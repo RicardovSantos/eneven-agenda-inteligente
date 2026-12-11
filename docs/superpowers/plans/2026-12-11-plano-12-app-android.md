@@ -57,6 +57,11 @@ leitura do código atual (`src/lib/twa.ts`, `src/lib/assetlinks.ts`, `src/lib/pw
   3. **Limitar o consumo do build:** `NODE_OPTIONS=--max-old-space-size=2048` e builds com menos paralelismo no Dockerfile.
      Reduz o pico, mas não garante.
   4. **Parar serviços pesados só durante o deploy** (ex.: `n8n`): funciona, mas derruba automações por alguns minutos.
+  **Opção 1, preparada (não ativada):** `.github/workflows/imagem.yml` (manual, só publica a imagem no `ghcr.io`, sem
+  deploy). Limites: (a) o GitHub só deixa disparar um workflow manual depois que o arquivo está na `main`, então a primeira
+  execução real só acontece depois do merge final; (b) o repositório precisa deixar o pacote acessível ao Easypanel
+  (login no ghcr com token de leitura); (c) trocar a fonte do `agenda-web` para imagem é mudança de produção, com OK e
+  backup antes. O Dockerfile atual não foi alterado.
   Ordem sugerida: 1 (ou 2 + 3 se quiser mexer pouco), sempre com backup do `agenda-db` antes e num horário de pouco uso.
 
 ---
