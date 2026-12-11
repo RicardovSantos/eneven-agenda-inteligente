@@ -28,6 +28,22 @@ leitura do código atual (`src/lib/twa.ts`, `src/lib/assetlinks.ts`, `src/lib/pw
 
 ---
 
+## Fluxo de branches (proteção da produção)
+
+- O serviço `agenda-web` no Easypanel tem **autoDeploy ligado e acompanha a branch `main`** (conferido em 11/12/2026).
+  Só o que entra na `main` vai para produção.
+- Por isso o trabalho do app vive na branch de integração **`android/integracao`** (criada a partir da `main`, sem
+  commits próprios). Os PRs do app apontam para ela, **não** para a `main`: o PR #53 (Fase A e workflow) foi o primeiro.
+- Quando tudo estiver pronto e conferido (Fases A, B e o teste no aparelho da Fase E, mais o CI verde), abre-se **um PR
+  final `android/integracao` → `main`**, e só então acontece o deploy, com OK do Ricardo e memória da VPS conferida.
+- Enquanto isso, `android/integracao` deve ser atualizada com a `main` (merge da `main` nela) para não divergir, e o
+  Easypanel **não** deve apontar para ela.
+- **Atenção antes do PR final:** a `main` já contém o Plano 11 (anamnese por serviço, com a migração `0047`), mas o
+  Easypanel mostra o último deploy no commit `904e28e` (Plano 10A). Confirmar se o Plano 11 já foi para produção; se
+  não foi, o deploy do app levará o Plano 11 junto (migração roda sozinha no início do container).
+
+---
+
 ## 0. Onde estamos (conferido em 11/12/2026)
 
 **Já pronto no código (na `main` desde 19/11/2026):**
