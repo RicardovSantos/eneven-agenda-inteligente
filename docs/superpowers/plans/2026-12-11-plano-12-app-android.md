@@ -431,6 +431,11 @@ na Play.
 
 ## Fase C: Conta e chave (Ricardo)
 
+> **Atalho (testado com `gh` simulado):** `scripts/android/criar-chave.sh`, rodado no computador do Ricardo, cria a chave de
+> upload, pede a senha no terminal (sem aparecer na tela), cadastra os 3 segredos no GitHub com `gh secret set` e mostra a
+> impressão digital SHA-256. Requer JDK 17 e `gh auth login`. A senha e a chave nunca passam pelo chat nem pelo Git. O
+> backup do `android.keystore` e da senha, em 2 lugares, continua manual e obrigatório.
+
 - [ ] **C1. Conta de desenvolvedor** em `play.google.com/console/signup`, com uma conta Google que será a dona do app para
   sempre (sugestão: `eneventech@gmail.com`, a mesma do Search Console, e não a pessoal).
   - Tipo conforme D1. Taxa única de US$ 25 em cartão de crédito (pré-pago costuma ser recusado).
