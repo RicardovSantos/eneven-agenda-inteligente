@@ -103,7 +103,7 @@ self.addEventListener("push", (event) => {
   const text = (value, max) => (typeof value === "string" && value.trim() ? value.trim().slice(0, max) : null);
   const title = text(data.title, 80) ?? (known ? titles[data.type] : "Eneven Agenda");
   const body = text(data.body, 200) ?? (known ? descriptions[data.type] : "Há uma atualização na sua agenda.");
-  event.waitUntil(self.registration.showNotification(title, { body, icon: "/brand/icon-192.png", data: { destination: "/painel" } }));
+  event.waitUntil(self.registration.showNotification(title, { body, icon: "/brand/icon-192.png", badge: "/app-icons/calendar-v1-monochrome.png", data: { destination: "/painel" } }));
 });
 
 self.addEventListener("notificationclick", (event) => {

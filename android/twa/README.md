@@ -4,14 +4,25 @@ Empacota o site (`https://agenda.eneven.com.br/painel`) como app para a Google P
 [Bubblewrap](https://github.com/GoogleChromeLabs/bubblewrap). Não há código nativo: o app abre o mesmo
 site, no mesmo servidor e banco, em tela cheia.
 
-> **Plano completo (11/12/2026):** `docs/superpowers/plans/2026-12-11-plano-12-app-android.md`. Ele atualiza este
-> guia: Bubblewrap **1.28.1**, escopo dos links só em `/painel`, ícone monocromático da notificação, links de cobrança
-> fora do app, build pelo GitHub Actions, ficha da loja, conta de revisão e teste no aparelho. Siga o plano; este README
-> será reescrito na Tarefa A1.
+> **Plano completo:** `docs/superpowers/plans/2026-12-11-plano-12-app-android.md` (build, ficha da loja, conta de
+> revisão, teste no aparelho e distribuição do APK pelo Drive). Este README resume só o que mora nesta pasta.
+
+## O que há de especial neste `twa-manifest.json`
+
+- `fullScopeUrl` = `https://agenda.eneven.com.br/painel`: o app só captura links que começam com `/painel`
+  (vira `android:pathPrefix` no filtro de links). Links de cobrança (`/ir_assinatura`) e páginas públicas dos salões
+  abrem no navegador.
+- `monochromeIconUrl`: ícone de uma cor da barra de status (sem ele, o aviso vira um quadrado branco). O arquivo é
+  gerado por `node scripts/pwa/make-monochrome-icon.mjs` e **precisa estar em produção antes do build**, porque o
+  Bubblewrap baixa os ícones pela URL.
+- `minSdkVersion` 24 (Android 7), `fallbackType: customtabs` (nunca `webview`: o Google bloqueia o login em WebView).
+- `shortcuts` (toque longo no ícone) levam `origem=app` para manter a cobrança escondida.
+- `appVersionCode` sobe a cada envio; o `twa-manifest.json` é a única fonte (o `bubblewrap update` **não** mescla com o
+  manifesto do site).
 
 ## API 36
 
-Mantenha o Bubblewrap em **1.27.0** ou mais novo: o projeto que ele gera já usa `compileSdkVersion 36` e
+Use o Bubblewrap **1.28.1** (versão fixa; nunca `latest`): o projeto que ele gera já usa `compileSdkVersion 36` e
 `targetSdkVersion 36` (exigido pela Google Play para app novo e atualização desde 31/08/2026). Para conferir
 depois de gerar o projeto: `grep -n "SdkVersion" app/build.gradle`.
 
@@ -39,7 +50,7 @@ depois de gerar o projeto: `grep -n "SdkVersion" app/build.gradle`.
 
 ## Passo a passo
 
-1. Instale: `npm i -g @bubblewrap/cli@1.27.0` (precisa de JDK 17 e do Android SDK; o Bubblewrap oferece baixar).
+1. Instale: `npm i -g @bubblewrap/cli@1.28.1` (precisa de JDK 17 e do Android SDK; o Bubblewrap oferece baixar).
 2. Crie a chave de **upload** (guarde fora do repositório e faça backup):
    `keytool -genkeypair -v -keystore android.keystore -alias eneven-agenda -keyalg RSA -keysize 2048 -validity 10000`
 3. Nesta pasta: `bubblewrap update` (gera o projeto Android a partir do `twa-manifest.json`) e depois
