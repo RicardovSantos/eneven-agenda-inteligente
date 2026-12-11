@@ -47,6 +47,18 @@ leitura do código atual (`src/lib/twa.ts`, `src/lib/assetlinks.ts`, `src/lib/pw
   de build maior ou swap, parar serviços pesados só durante o deploy, ou construir a imagem fora da VPS) e fazer
   backup do banco `agenda-db`. Decisão e execução ficam com o Ricardo.
 
+  **Opções para a memória do build (levantadas em 11/12/2026; VPS com 7,7 GB de RAM, ~3 GB livres, 4 CPUs, disco 59% livre,
+  uns 40 serviços no mesmo servidor, o `n8n` e o `eneven-hub` entre os maiores):**
+  1. **Construir fora da VPS (recomendada, a mais segura):** o GitHub Actions monta a imagem, publica no `ghcr.io` e o
+     Easypanel só puxa a imagem pronta (fonte "imagem" em vez de "GitHub"). A VPS não gasta memória no `next build`. Exige
+     mudar a origem do serviço `agenda-web` e desligar o auto deploy por `main`: mudança na produção, só com OK.
+  2. **Swap de 4 GB na VPS:** barato e reversível, mas deixa o build lento e pode travar os outros 40 serviços durante o
+     deploy. Bom como rede de segurança, não como solução.
+  3. **Limitar o consumo do build:** `NODE_OPTIONS=--max-old-space-size=2048` e builds com menos paralelismo no Dockerfile.
+     Reduz o pico, mas não garante.
+  4. **Parar serviços pesados só durante o deploy** (ex.: `n8n`): funciona, mas derruba automações por alguns minutos.
+  Ordem sugerida: 1 (ou 2 + 3 se quiser mexer pouco), sempre com backup do `agenda-db` antes e num horário de pouco uso.
+
 ---
 
 ## 0. Onde estamos (conferido em 11/12/2026)
