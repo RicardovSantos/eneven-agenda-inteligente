@@ -4,6 +4,11 @@ Empacota o site (`https://agenda.eneven.com.br/painel`) como app para a Google P
 [Bubblewrap](https://github.com/GoogleChromeLabs/bubblewrap). Não há código nativo: o app abre o mesmo
 site, no mesmo servidor e banco, em tela cheia.
 
+> **Plano completo (11/12/2026):** `docs/superpowers/plans/2026-12-11-plano-12-app-android.md`. Ele atualiza este
+> guia: Bubblewrap **1.28.1**, escopo dos links só em `/painel`, ícone monocromático da notificação, links de cobrança
+> fora do app, build pelo GitHub Actions, ficha da loja, conta de revisão e teste no aparelho. Siga o plano; este README
+> será reescrito na Tarefa A1.
+
 ## API 36
 
 Mantenha o Bubblewrap em **1.27.0** ou mais novo: o projeto que ele gera já usa `compileSdkVersion 36` e
