@@ -38,9 +38,31 @@ leitura do código atual (`src/lib/twa.ts`, `src/lib/assetlinks.ts`, `src/lib/pw
   final `android/integracao` → `main`**, e só então acontece o deploy, com OK do Ricardo e memória da VPS conferida.
 - Enquanto isso, `android/integracao` deve ser atualizada com a `main` (merge da `main` nela) para não divergir, e o
   Easypanel **não** deve apontar para ela.
-- **Atenção antes do PR final:** a `main` já contém o Plano 11 (anamnese por serviço, com a migração `0047`), mas o
-  Easypanel mostra o último deploy no commit `904e28e` (Plano 10A). Confirmar se o Plano 11 já foi para produção; se
-  não foi, o deploy do app levará o Plano 11 junto (migração roda sozinha no início do container).
+- **Atenção antes do PR final (conferido em 11/12/2026 no Easypanel, só leitura):** a `main` tem o Plano 11 (anamnese por
+  serviço, migração `0047`), mas **ele não está em produção**. O deploy de 08/12 19:22 (merge do PR #52) terminou como
+  `killed` **no meio do `next build`**, sem erro de código (o log para em "Creating an optimized production build"). O
+  site segue no commit `904e28e` (Plano 10A). É o mesmo sintoma do build de 05/12 que derrubou a VPS: **falta memória
+  durante o build**. Consequências: (1) o deploy do app levará o Plano 11 junto, com a migração `0047` rodando no início do
+  container; (2) **o build pode ser morto de novo**. Antes do PR final: resolver a memória do build (por exemplo, memória
+  de build maior ou swap, parar serviços pesados só durante o deploy, ou construir a imagem fora da VPS) e fazer
+  backup do banco `agenda-db`. Decisão e execução ficam com o Ricardo.
+
+  **Opções para a memória do build (levantadas em 11/12/2026; VPS com 7,7 GB de RAM, ~3 GB livres, 4 CPUs, disco 59% livre,
+  uns 40 serviços no mesmo servidor, o `n8n` e o `eneven-hub` entre os maiores):**
+  1. **Construir fora da VPS (recomendada, a mais segura):** o GitHub Actions monta a imagem, publica no `ghcr.io` e o
+     Easypanel só puxa a imagem pronta (fonte "imagem" em vez de "GitHub"). A VPS não gasta memória no `next build`. Exige
+     mudar a origem do serviço `agenda-web` e desligar o auto deploy por `main`: mudança na produção, só com OK.
+  2. **Swap de 4 GB na VPS:** barato e reversível, mas deixa o build lento e pode travar os outros 40 serviços durante o
+     deploy. Bom como rede de segurança, não como solução.
+  3. **Limitar o consumo do build:** `NODE_OPTIONS=--max-old-space-size=2048` e builds com menos paralelismo no Dockerfile.
+     Reduz o pico, mas não garante.
+  4. **Parar serviços pesados só durante o deploy** (ex.: `n8n`): funciona, mas derruba automações por alguns minutos.
+  **Opção 1, preparada (não ativada):** `.github/workflows/imagem.yml` (manual, só publica a imagem no `ghcr.io`, sem
+  deploy). Limites: (a) o GitHub só deixa disparar um workflow manual depois que o arquivo está na `main`, então a primeira
+  execução real só acontece depois do merge final; (b) o repositório precisa deixar o pacote acessível ao Easypanel
+  (login no ghcr com token de leitura); (c) trocar a fonte do `agenda-web` para imagem é mudança de produção, com OK e
+  backup antes. O Dockerfile atual não foi alterado.
+  Ordem sugerida: 1 (ou 2 + 3 se quiser mexer pouco), sempre com backup do `agenda-db` antes e num horário de pouco uso.
 
 ---
 
@@ -307,9 +329,8 @@ depois de o pagamento já ter sido feito: sem perda.
   app. O Chrome valida a TWA pela **origem** (Digital Asset Links), então a tela cheia deveria continuar; mas se o login
   aparecer com a barra do navegador, voltar `fullScopeUrl` para `https://agenda.eneven.com.br/` e aceitar que o link do
   e-mail passe pelo app (ou tratar só esse caso). Conferir em **E2** e **E4**.
-- **Menu Configurações no app** ainda lista "Plano e faturas — Seu plano, pagamento e faturas" e abre uma tela só com o
-  aviso neutro. Não há preço nem botão de pagar, mas a descrição do item cita "pagamento". Se a revisão da Play
-  reclamar, esconder o item no app (`HIDE_IN_APP`) numa versão seguinte (não exige novo `.aab`).
+- **Menu Configurações no app**: ✅ o item "Plano e faturas" agora fica escondido no app (`hideInApp` em `SettingsRow`,
+  coberto por teste E2E). A tela em si continua existindo só com o aviso neutro, caso alguém abra o endereço direto.
 - O login não guarda o destino (`/entrar` sem `next`): quem clica no e-mail sem sessão cai no painel, não na assinatura.
   Já era assim; melhoria opcional futura.
 
@@ -409,6 +430,11 @@ na Play.
 ---
 
 ## Fase C: Conta e chave (Ricardo)
+
+> **Atalho (testado com `gh` simulado):** `scripts/android/criar-chave.sh`, rodado no computador do Ricardo, cria a chave de
+> upload, pede a senha no terminal (sem aparecer na tela), cadastra os 3 segredos no GitHub com `gh secret set` e mostra a
+> impressão digital SHA-256. Requer JDK 17 e `gh auth login`. A senha e a chave nunca passam pelo chat nem pelo Git. O
+> backup do `android.keystore` e da senha, em 2 lugares, continua manual e obrigatório.
 
 - [ ] **C1. Conta de desenvolvedor** em `play.google.com/console/signup`, com uma conta Google que será a dona do app para
   sempre (sugestão: `eneventech@gmail.com`, a mesma do Search Console, e não a pessoal).
