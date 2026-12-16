@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import type { SignupOrigin } from "@/lib/signup-origin";
 import { memberships, tenants, users } from "@/db/schema";
 import type { Db } from "@/db/types";
 import { isUniqueViolation } from "@/server/db-errors";
@@ -34,6 +35,7 @@ export async function signup(
   db: Db,
   input: SignupInput,
   now: Date = new Date(),
+  origin: SignupOrigin | null = null,
 ): Promise<{ userId: string; tenantId: string; slug: string }> {
   const parsed = signupSchema.safeParse(input);
   if (!parsed.success) {
@@ -64,6 +66,7 @@ export async function signup(
       whatsapp: data.whatsapp,
       passwordHash,
       emailVerifiedAt: null,
+      origin,
     },
     now,
   );
@@ -81,6 +84,8 @@ export type NewTenantOwner = {
   /** `null` em contas criadas pelo Google (sem senha). */
   passwordHash: string | null;
   emailVerifiedAt: Date | null;
+  /** De onde veio o cadastro (anúncio, link direto). Ausente: contas criadas pela plataforma. */
+  origin?: SignupOrigin | null;
 };
 
 /**
@@ -119,6 +124,7 @@ export async function createTenantWithOwner(
             trialEndsAt,
             planId,
             whatsapp: input.whatsapp,
+            signupOrigin: input.origin ?? null,
           })
           .returning({ id: tenants.id });
         const [user] = await tx

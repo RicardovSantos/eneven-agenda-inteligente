@@ -17,6 +17,7 @@ import {
   resolveGoogleUser,
 } from "@/server/auth/google";
 import { resolveLoginTarget } from "@/server/auth/login";
+import { clearSignupOrigin, readSignupOrigin } from "@/server/auth/origin";
 import { completeGoogleSchema } from "@/server/auth/schemas";
 import { createSession } from "@/server/auth/session";
 import { currentClientIp } from "@/server/security/client-ip";
@@ -74,7 +75,13 @@ export async function completeGoogleSignupAction(
       redirectTo = target.redirectTo;
       token = await createSession(db, resolved.userId, target.tenantId);
     } else {
-      const account = await completeGoogleSignup(db, profile, input);
+      const account = await completeGoogleSignup(
+        db,
+        profile,
+        input,
+        new Date(),
+        await readSignupOrigin(),
+      );
       token = await createSession(db, account.userId, account.tenantId);
     }
     await destroyCurrentSession(db);
@@ -89,6 +96,7 @@ export async function completeGoogleSignupAction(
 
   await setSessionCookie(token);
   await clearPendingCookie();
+  await clearSignupOrigin();
   redirect(redirectTo);
 }
 

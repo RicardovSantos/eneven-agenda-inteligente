@@ -13,6 +13,7 @@ import { HistoryCard, UsageCard } from "@/components/platform/usage-history";
 import { buttonVariants } from "@/components/ui/button";
 import { PUBLIC_HOST } from "@/lib/brand";
 import { formatBrazilPhone, normalizeBrazilPhone } from "@/lib/phone";
+import { describeOrigin } from "@/lib/signup-origin";
 import {
   avatarColor,
   formatDayMonthBR,
@@ -80,6 +81,7 @@ export default async function AdminTenantPage({ params }: PageProps<"/admin/esta
   const wa = tenant.whatsapp ? normalizeBrazilPhone(tenant.whatsapp) : null;
   const owner = tenant.owner;
   const createdByAdmin = tenant.audit.some((row) => row.action === "tenant.created_by_admin");
+  const originLabel = describeOrigin(tenant.signupOrigin);
   const eligibleTrial =
     tenant.status === "trial" || (tenant.status === "read_only" && tenant.activatedAt === null);
 
@@ -147,7 +149,7 @@ export default async function AdminTenantPage({ params }: PageProps<"/admin/esta
               active: p.active,
             }))}
           trialLine={trialLine(tenant, now)}
-          signupLine={`${formatFullDateBR(tenant.createdAt)}${createdByAdmin ? ", pela plataforma" : ""}`}
+          signupLine={`${formatFullDateBR(tenant.createdAt)}${createdByAdmin ? ", pela plataforma" : ""}${originLabel ? `. Origem: ${originLabel}` : ""}`}
           canExtendTrial={eligibleTrial}
         />
 
