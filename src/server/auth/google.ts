@@ -9,6 +9,7 @@ import { normalizeEmail } from "./login";
 import { completeGoogleSchema, toFieldErrors } from "./schemas";
 import { GOOGLE_PENDING_PURPOSE } from "./cookie-names";
 import { signValue, verifyValue } from "./signed-cookie";
+import type { SignupOrigin } from "@/lib/signup-origin";
 import { createTenantWithOwner } from "./signup";
 
 export const GOOGLE_PROVIDER = "google";
@@ -214,6 +215,7 @@ export async function completeGoogleSignup(
   profile: GoogleProfile,
   input: { businessName: string; whatsapp: string },
   now: Date = new Date(),
+  origin: SignupOrigin | null = null,
 ): Promise<{ userId: string; tenantId: string; slug: string }> {
   if (!profile.emailVerified) {
     throw new AuthError(GOOGLE_ERROR_MESSAGE, "unavailable");
@@ -238,6 +240,7 @@ export async function completeGoogleSignup(
       whatsapp: parsed.data.whatsapp,
       passwordHash: null,
       emailVerifiedAt: now,
+      origin,
     },
     now,
     async (tx, { userId }) => {

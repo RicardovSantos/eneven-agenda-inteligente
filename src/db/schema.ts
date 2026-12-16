@@ -20,6 +20,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { SignupOrigin } from "@/lib/signup-origin";
 
 export const tenantStatus = pgEnum("tenant_status", [
   "trial",
@@ -145,6 +146,11 @@ export const tenants = pgTable("tenants", {
     .references(() => plans.id, { onDelete: "restrict" }),
   /** Primeira vez que o estabelecimento virou `active`. */
   activatedAt: timestamptz("activated_at"),
+  /**
+   * De onde veio quem criou a conta (UTMs e identificador de clique do anúncio). Nulo em contas
+   * anteriores a este campo, criadas pela plataforma ou sem origem na visita.
+   */
+  signupOrigin: jsonb("signup_origin").$type<SignupOrigin>(),
   createdAt: timestamptz("created_at").notNull().defaultNow(),
 });
 

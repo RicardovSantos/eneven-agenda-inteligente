@@ -12,6 +12,7 @@ import {
   users,
 } from "@/db/schema";
 import type { Db } from "@/db/types";
+import type { SignupOrigin } from "@/lib/signup-origin";
 import { withTenant } from "@/server/tenant-db";
 import { tenantSituation, type TenantSituation } from "@/server/tenants/release";
 import { UUID } from "./errors";
@@ -218,6 +219,8 @@ export type PlatformTenantDetail = {
   trialEndsAt: Date;
   activatedAt: Date | null;
   createdAt: Date;
+  /** De onde veio o cadastro; `null` em contas sem origem registrada. */
+  signupOrigin: SignupOrigin | null;
   whatsapp: string | null;
   plan: {
     id: string;
@@ -367,6 +370,7 @@ export async function getPlatformTenant(
     trialEndsAt: tenant.trialEndsAt,
     activatedAt: tenant.activatedAt,
     createdAt: tenant.createdAt,
+    signupOrigin: tenant.signupOrigin ?? null,
     whatsapp: tenant.whatsapp,
     plan: {
       id: plan.id,

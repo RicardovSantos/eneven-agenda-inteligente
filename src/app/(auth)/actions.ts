@@ -12,6 +12,7 @@ import { resetPassword } from "@/server/auth/email-tokens";
 import { AuthError } from "@/server/auth/errors";
 import { requireTenantSession } from "@/server/auth/guard";
 import { login, normalizeEmail, resolveLoginTarget } from "@/server/auth/login";
+import { clearSignupOrigin, readSignupOrigin } from "@/server/auth/origin";
 import {
   LOGIN_FAILED_MESSAGE,
   forgotPasswordSchema,
@@ -79,7 +80,7 @@ export async function signupAction(
   let token: string;
   try {
     const db = await getDb();
-    const account = await signup(db, input);
+    const account = await signup(db, input, new Date(), await readSignupOrigin());
     token = await createSession(db, account.userId, account.tenantId);
     await destroyCurrentSession(db);
 
@@ -107,6 +108,7 @@ export async function signupAction(
   }
 
   await setSessionCookie(token);
+  await clearSignupOrigin();
   redirect("/painel");
 }
 
