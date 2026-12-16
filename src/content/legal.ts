@@ -11,7 +11,7 @@
  */
 
 /** Data da última atualização dos textos (AAAA-MM-DD). */
-export const LEGAL_LAST_UPDATED = "2026-11-29";
+export const LEGAL_LAST_UPDATED = "2026-12-16";
 
 const DEFAULT_OWNER_NAME = "Ricardo Santos";
 const DEFAULT_CONTACT_EMAIL = "eneventech@gmail.com";
@@ -184,6 +184,7 @@ export function buildPrivacyDocument({ ownerName, contactEmail }: LegalContext):
           ul(
             "**Conta do estabelecimento:** nome, e-mail, WhatsApp, nome do estabelecimento, senha (guardada apenas em forma criptografada irreversível) ou identificador da conta Google, foto do perfil Google (quando usado o login com Google), dados de uso do painel e registros técnicos (endereço IP, data e hora de acesso).",
             "**Clientes que agendam:** nome, WhatsApp, e-mail (opcional), aniversário (dia e mês, opcional), serviços agendados, datas, horários, status de comparecimento e observações registradas pelo estabelecimento. Se o estabelecimento ligar a **ficha de anamnese** (opcional, desligada por padrão), também as informações de saúde que ele escolher perguntar (por exemplo alergias e medicamentos), que são **dados pessoais sensíveis**: o estabelecimento define as perguntas, inclusive por serviço, e o cliente pode preenchê-las ao agendar pela página pública, marcando a autorização para o registro (quando o serviço não exige a ficha, ele pode pular e preencher no local). O estabelecimento guarda essas respostas para o atendimento e acessa apenas quem trabalha nele; a Eneven Tech apenas guarda esses dados de forma isolada por estabelecimento.",
+            "**Origem do cadastro:** se você chegou por um anúncio ou por um link com marcação de campanha, guardamos de onde veio (por exemplo, Google ou Meta, o nome da campanha e o identificador do clique no anúncio). Essa informação fica ligada ao estabelecimento criado e serve apenas para medir o resultado da nossa divulgação.",
             "**Pagamentos:** processados pelo Mercado Pago; não armazenamos números de cartão.",
           ),
         ],
@@ -196,6 +197,7 @@ export function buildPrivacyDocument({ ownerName, contactEmail }: LegalContext):
             "Enviar confirmações, lembretes e avisos de remarcação ou cancelamento dos agendamentos (execução de contrato e legítimo interesse do estabelecimento e do cliente).",
             "Enviar e-mails de conta, como confirmação de e-mail, recuperação de senha e avisos de cobrança (execução de contrato).",
             "Segurança, prevenção a fraudes e cumprimento de obrigações legais (legítimo interesse e obrigação legal).",
+            "Medir quais anúncios e links trazem cadastros, para decidir onde investir na divulgação do Eneven Agenda (legítimo interesse).",
             "Não vendemos dados pessoais e não usamos os dados dos clientes dos estabelecimentos para publicidade.",
           ),
         ],
@@ -239,6 +241,9 @@ export function buildPrivacyDocument({ ownerName, contactEmail }: LegalContext):
         blocks: [
           p(
             "No painel e nas páginas de agendamento usamos apenas cookies essenciais: o de sessão (para manter você conectado) e cookies temporários de segurança do login com Google.",
+          ),
+          p(
+            "Na tela de criar conta, se você chegou por um anúncio ou por um link de campanha, guardamos a origem da visita num cookie temporário. Ele vale só até você fechar o navegador e é apagado quando a conta é criada. Não é usado para publicidade nem enviado a terceiros; o que fica gravado é a origem descrita na seção 2.",
           ),
           p(
             "Na página de divulgação (agendamento.eneven.com.br) usamos também o Pixel da Meta, que registra a visita e o clique para criar conta e usa cookies para medir o resultado dos nossos anúncios. A Meta pode tratar esses dados fora do Brasil e relacioná-los à sua conta nos serviços dela. Você pode recusar no aviso da própria página ou em \"Preferências de cookies\", no rodapé.",
